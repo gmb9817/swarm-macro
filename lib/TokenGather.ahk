@@ -262,9 +262,12 @@ TokenGatherCycle(mode := "Token") {
 TokenRequestReturn(owner) {
 	if !owner
 		return false
-	try return MacroSend(0x5561, DllCall("GetCurrentProcessId"), 0,, "ahk_id " owner,,,,500) = 1
+	hidden := A_DetectHiddenWindows
+	DetectHiddenWindows true
+	try return MacroIpc.Send(0x5561, 0, DllCall("GetCurrentProcessId"), 0, "", owner, 500) = 1
 	catch
 		return false
+	finally DetectHiddenWindows hidden
 }
 
 TokenGatherTrace(message, event := "anchor", interval := 5000) {

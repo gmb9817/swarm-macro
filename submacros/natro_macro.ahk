@@ -184,7 +184,7 @@ nm_importPatterns()
 	for key in TrustedMovementFiles() {
 		if SubStr(key, 1, 9) != "patterns/"
 			continue
-		SplitPath(key, , , , &name)
+		SplitPath(SubStr(key, 10), , , , &name)
 		try code := ReadTrustedMovement(key)
 		catch {
 			continue
@@ -208,9 +208,9 @@ nm_importPaths()
 {
 	static path_names := Map(
 		"gtb", ["blue", "mountain", "red"], ; go to (field) booster
-		"gtc", ["clock", "antpass", "robopass", "honeydis", "treatdis", "blueberrydis", "strawberrydis", "coconutdis", "gluedis", "royaljellydis", "blender", "windshrine", ; go to collect (machine)
+		"gtc", ["clock", "antpass", "robopass", "honeydis", "treatdis", "blueberrydis", "strawberrydis", "coconutdis", "gluedis", "royaljellydis", "blender", "WindShrine", ; go to collect (machine)
 				"stockings", "wreath", "feast", "gingerbread", "snowmachine", "candles", "samovar", "lidart", "gummybeacon", "rbpdelevel", ; beesmas
-				"honeylb", "honeystorm", "stickerstack", "stickerprinter", "normalmm", "megamm", "nightmm", "extrememm", "wintermm"], ; other
+				"honeylb", "honeystorm", "stickerstack", "stickerPrinter", "normalmm", "megamm", "nightmm", "extrememm", "wintermm"], ; other
 		"gtf", ["bamboo", "blueflower", "cactus", "clover", "coconut", "dandelion", "mountaintop", "mushroom", "pepper", "pinetree", "pineapple", "pumpkin",
 				"rose", "spider", "strawberry", "stump", "sunflower"], ; go to field
 		"gtp", ["bamboo", "blueflower", "cactus", "clover", "coconut", "dandelion", "mountaintop", "mushroom", "pepper", "pinetree", "pineapple", "pumpkin",
@@ -16768,6 +16768,7 @@ nm_RequestTokenReturn(senderPid, *) {
 }
 
 nm_gather(pattern, index, patternsize:="M", reps:=1, facingcorner:=0){
+	global TokenReturnRequested
 	if !patterns.Has(pattern) {
 		global FieldPattern
 		nm_setStatus("Error", "Pattern '" pattern "' does not exist!`nChanged back to '" (FieldPattern := pattern := StandardFieldDefault[FieldName]["pattern"]) "'")
@@ -16783,7 +16784,13 @@ nm_gather(pattern, index, patternsize:="M", reps:=1, facingcorner:=0){
 		: 1 ; medium (default)
 
 	DetectHiddenWindows 1
-	if ((index = 1) || !WinExist("ahk_class AutoHotkey ahk_pid " currentWalk.pid))
+	workerAlive := currentWalk.pid && WinExist("ahk_class AutoHotkey ahk_pid " currentWalk.pid)
+	if (index > 1 && IsFieldTrackingPattern(pattern) && !workerAlive) {
+		TokenReturnRequested := true
+		DetectHiddenWindows 0
+		return
+	}
+	if (index = 1 || !workerAlive)
 		nm_createWalk(patterns[pattern], "pattern",
 			(
 			'
@@ -17072,13 +17079,16 @@ nm_convert(){
 		if BackpackPercentFiltered > 0 || (packAtStart && packAtStart.pollen > 0) {
 			nm_setStatus("Converting", "Backpack")
 			reason := "", empty := false
+			unreadable := 0
 			lastKnownPollen := packAtStart ? packAtStart.pollen : -1
 			Loop {
 				elapsed := SessionConvertTime-convertBaseline+MacroActivityElapsed(ConvertStartTime, nowUnix())
 				if BackpackPercentFiltered <= 0 {
 					snapshot := ReadActivityHud(hwnd, offsetY)
-					if snapshot && snapshot.pollen >= 0
+					if snapshot && snapshot.pollen >= 0 {
 						lastKnownPollen := snapshot.pollen
+						unreadable := 0
+					}
 					if snapshot && snapshot.pollen = 0 {
 						Sleep 150
 						confirmed := ReadActivityHud(hwnd, offsetY)
@@ -17086,10 +17096,12 @@ nm_convert(){
 							empty := true
 							break
 						}
-					} else if !snapshot || snapshot.pollen < 0 {
+					} else if (!snapshot || snapshot.pollen < 0) && ++unreadable >= 3 {
+						reason := "unreadable"
 						break
 					}
-				}
+				} else
+					unreadable := 0
 				if elapsed >= 300 {
 					reason := "timeout"
 					break

@@ -57,6 +57,7 @@ BackpackConversionResult(reason, confirmedEmpty) {
 	switch reason {
 		case "timeout": return "Backpack conversion timed out"
 		case "prompt": return "Hive interaction was lost"
+		case "unreadable": return "Backpack HUD could not be read after three checks"
 		case "balloon": return confirmedEmpty ? "Backpack Emptied" : "Balloon refreshed before backpack could be confirmed"
 	}
 	return confirmedEmpty ? "Backpack Emptied" : "Backpack result not confirmed"
