@@ -1,5 +1,5 @@
 ReadActivityHud(hwnd, offsetY) {
-	global windowX, windowY, windowWidth, windowHeight
+	global windowX, windowY, windowWidth, windowHeight, bitmaps
 	if !hwnd || !WinActive("ahk_id " hwnd) || !GetRobloxClientPos(hwnd)
 		return 0
 	if windowWidth < 600 || offsetY < 0 || offsetY+42 > windowHeight
@@ -8,23 +8,34 @@ ReadActivityHud(hwnd, offsetY) {
 	bitmap := Gdip_BitmapFromScreen(left "|" windowY+offsetY "|600|42")
 	if !bitmap
 		return 0
-	enlarged := 0
+	enlarged := 0, pollenLabel := 0
 	try {
 		enlarged := Gdip_ResizeBitmap(bitmap, 1200, 84, 7)
-		return enlarged ? ParseActivityHud(nm_QuestOcrText(enlarged, true)) : 0
+		if !enlarged
+			return 0
+		words := nm_QuestOcrText(enlarged,true)
+		hud := ParseActivityHud(words)
+		if hud.pollen < 0 && IsSet(bitmaps) {
+			pollenLabel := Gdip_CloneBitmapArea(bitmap,300,0,60,42)
+			if pollenLabel && FindPollenHudY(pollenLabel,bitmaps) >= 0
+				return ParseActivityHud(words,true)
+		}
+		return hud
 	} catch {
 		return 0
 	} finally {
+		if pollenLabel
+			Gdip_DisposeImage(pollenLabel)
 		if enlarged
 			Gdip_DisposeImage(enlarged)
 		Gdip_DisposeImage(bitmap)
 	}
 }
 
-ParseActivityHud(text) {
+ParseActivityHud(text, pollenLabelVerified := false) {
 	pollen := -1, honey := -1
 	number := "([0-9][0-9,. \t]*[0-9]|[0-9])"
-	if RegExMatch(text, "i)\bpollen\b") && RegExMatch(text, number "\s*/\s*" number, &bag) {
+	if (pollenLabelVerified || RegExMatch(text, "i)\bpollen\b")) && RegExMatch(text, number "\s*/\s*" number, &bag) {
 		capacity := Integer(RegExReplace(bag[2], "[^0-9]", ""))
 		if capacity > 0
 			pollen := Integer(RegExReplace(bag[1], "[^0-9]", ""))
@@ -54,13 +65,54 @@ ObserveActivity(tracker, tick, backpack, hud := 0) {
 }
 
 BackpackConversionResult(reason, confirmedEmpty) {
+	if confirmedEmpty
+		return "Backpack Emptied"
 	switch reason {
 		case "timeout": return "Backpack conversion timed out"
 		case "prompt": return "Hive interaction was lost"
 		case "unreadable": return "Backpack HUD could not be read after three checks"
-		case "balloon": return confirmedEmpty ? "Backpack Emptied" : "Balloon refreshed before backpack could be confirmed"
+		case "balloon": return "Balloon refreshed before backpack could be confirmed"
 	}
-	return confirmedEmpty ? "Backpack Emptied" : "Backpack result not confirmed"
+	return "Backpack result not confirmed"
+}
+
+ConfirmEmptyBackpack(hwnd, offsetY, first) {
+	if !first || first.pollen != 0
+		return false
+	Sleep 150
+	second := ReadActivityHud(hwnd,offsetY)
+	return second && second.pollen = 0
+}
+
+IsMakeHoneyPrompt(frame) {
+	global bitmaps
+	if Gdip_ImageSearch(frame, bitmaps["makehoney"], , , , 400, 120, 2, , 2) = 1
+		return true
+	return ReadMakeHoneyPromptText(ReadHivePromptText(frame))
+}
+
+ReadHivePromptText(frame) {
+	prompt := Gdip_CloneBitmapArea(frame,0,0,400,Min(120,Gdip_GetImageHeight(frame)))
+	if !prompt
+		return ""
+	enlarged := 0
+	try {
+		enlarged := Gdip_ResizeBitmap(prompt,800,240,7)
+		return enlarged ? nm_QuestOcrText(enlarged,true) : ""
+	} catch {
+		return ""
+	} finally {
+		if enlarged
+			Gdip_DisposeImage(enlarged)
+		Gdip_DisposeImage(prompt)
+	}
+}
+
+ReadMakeHoneyPromptText(text) => !!RegExMatch(text,"im)^[ \t]*(?:E[ \t]+)?Make[ \t]+Honey[ \t]*$")
+
+IsEmptyBackpackPrompt(frame) {
+	text := Trim(RegExReplace(ReadHivePromptText(frame),"\s+"," "))
+	return !!RegExMatch(text,"i)^To Make Honey[,]? Co[lI1]{2}ect Pollen From Flower Fields[.!]?$")
 }
 
 MacroActivityElapsed(started, tick) => started > 0 ? Max(0,tick-started) : 0

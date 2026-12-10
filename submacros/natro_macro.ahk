@@ -17065,7 +17065,7 @@ nm_convert(){
 		Gdip_DisposeImage(pBMScreen)
 		return
 	}
-	if (Gdip_ImageSearch(pBMScreen, bitmaps["makehoney"], , , , , , 2, , 2) = 1) {
+	if IsMakeHoneyPrompt(pBMScreen) {
 		SendInput "{" SC_E " down}"
 		Sleep 100
 		SendInput "{" SC_E " up}"
@@ -17079,7 +17079,7 @@ nm_convert(){
 		if BackpackPercentFiltered > 0 || (packAtStart && packAtStart.pollen > 0) {
 			nm_setStatus("Converting", "Backpack")
 			reason := "", empty := false
-			unreadable := 0
+			unreadable := 0, missedPrompt := 0, nextPromptRead := 0
 			lastKnownPollen := packAtStart ? packAtStart.pollen : -1
 			Loop {
 				elapsed := SessionConvertTime-convertBaseline+MacroActivityElapsed(ConvertStartTime, nowUnix())
@@ -17090,9 +17090,7 @@ nm_convert(){
 						unreadable := 0
 					}
 					if snapshot && snapshot.pollen = 0 {
-						Sleep 150
-						confirmed := ReadActivityHud(hwnd, offsetY)
-						if confirmed && confirmed.pollen = 0 {
+						if ConfirmEmptyBackpack(hwnd,offsetY,snapshot) {
 							empty := true
 							break
 						}
@@ -17129,14 +17127,22 @@ nm_convert(){
 					break
 				}
 				try {
-					if Gdip_ImageSearch(pBMScreen, bitmaps["makehoney"], , , , 400, 120, 2, , 2) = 1 {
-						SendInput "{" SC_E " down}"
-						try Sleep 100
-						finally SendInput "{" SC_E " up}"
-					}
 					if Gdip_ImageSearch(pBMScreen, bitmaps["e_button"], , , , 400, 120, 2, , 6) != 1 {
-						reason := "prompt"
-						break
+						if ++missedPrompt >= 2 {
+							empty := IsEmptyBackpackPrompt(pBMScreen)
+							reason := empty ? "" : "prompt"
+							break
+						}
+						continue
+					}
+					missedPrompt := 0
+					if A_TickCount >= nextPromptRead {
+						nextPromptRead := A_TickCount+2000
+						if IsMakeHoneyPrompt(pBMScreen) {
+							SendInput "{" SC_E " down}"
+							try Sleep 100
+							finally SendInput "{" SC_E " up}"
+						}
 					}
 					if Gdip_ImageSearch(pBMScreen, bitmaps["hiveballoon"], , windowWidth//2, Max(0, windowHeight-offsetY-436), , , 40, , 3) = 1 {
 						ballooncomplete := 1, reason := "balloon"
@@ -17144,14 +17150,8 @@ nm_convert(){
 					}
 				} finally Gdip_DisposeImage(pBMScreen)
 			}
-			if reason = "balloon" && BackpackPercentFiltered <= 0 {
-				first := ReadActivityHud(hwnd, offsetY)
-				if first && first.pollen = 0 {
-					Sleep 150
-					second := ReadActivityHud(hwnd, offsetY)
-					empty := !!(second && second.pollen = 0)
-				}
-			}
+			if reason = "prompt" || reason = "balloon"
+				empty := ConfirmEmptyBackpack(hwnd,offsetY,ReadActivityHud(hwnd,offsetY))
 			duration := DurationFromSeconds(SessionConvertTime-convertBaseline+MacroActivityElapsed(ConvertStartTime, nowUnix()), "mm:ss")
 			nm_setStatus(empty ? "Converting" : "Warning", BackpackConversionResult(reason, empty) "`nTime: " duration)
 			if !empty && (reason || BackpackPercentFiltered > 0 || lastKnownPollen > 0)
