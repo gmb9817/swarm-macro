@@ -55,7 +55,7 @@ TokenGatherCycle() {
 		TokenGatherTrace("Position uncertain: " candidates.Length " outlines detected; movement is on hold.", "uncertain")
 		if !returnRequested && IsSet(TokenOwnerHwnd) && TokenOwnerHwnd && A_TickCount-blockedSince >= 7000 {
 			try {
-				PostMessage 0x5561, DllCall("GetCurrentProcessId"), 0,, "ahk_id " TokenOwnerHwnd
+				MacroPost 0x5561, DllCall("GetCurrentProcessId"), 0,, "ahk_id " TokenOwnerHwnd
 				returnRequested := true
 				TokenGatherNote("Requested normal field return after position could not be reacquired.")
 			}
@@ -81,14 +81,20 @@ TokenGatherCycle() {
 			; The camera is centered on the player. From one side of the
 			; field, a reachable token can be farther than the start radius.
 			scanRadius := radius + Sqrt(position[1]**2+position[2]**2)
-			candidates := TokenCapture(hwnd, profile, scanRadius)
-			target := TokenChoose(candidates, position, profile, radius, margin, recentAttempts)
-			scanCount := candidates.Length
-			if !target && A_TickCount >= nextFocusCheck && A_TickCount+100 < deadline {
-				nextFocusCheck := A_TickCount+1700
-				focus := TokenCapture(hwnd, profile, scanRadius, true)
-				scanCount += focus.Length
-				target := TokenChoose(focus, position, profile, radius, margin, recentAttempts)
+			frame := TokenCaptureFrame(hwnd, profile, scanRadius)
+			target := 0, scanCount := 0
+			if frame {
+				try {
+					candidates := TokenDetectDiscs(frame.bitmap, frame.left, frame.top)
+					target := TokenChoose(candidates, position, profile, radius, margin, recentAttempts)
+					scanCount := candidates.Length
+					if !target && A_TickCount >= nextFocusCheck && A_TickCount+150 < deadline {
+						nextFocusCheck := A_TickCount+1700
+						focus := TokenDetectFocus(frame.bitmap, frame.left, frame.top)
+						scanCount += focus.Length
+						target := TokenChoose(focus, position, profile, radius, margin, recentAttempts)
+					}
+				} finally Gdip_DisposeImage(frame.bitmap)
 			}
 			action := "target"
 			if !target {
@@ -324,8 +330,16 @@ TokenMove(hwnd, distance, key) {
 }
 
 TokenCapture(hwnd, profile, radius, focusOnly := false) {
-	if !WinActive("ahk_id " hwnd) || !GetRobloxClientPos(hwnd) || windowWidth != profile.width || windowHeight != profile.height
+	frame := TokenCaptureFrame(hwnd, profile, radius)
+	if !frame
 		return []
+	try return focusOnly ? TokenDetectFocus(frame.bitmap, frame.left, frame.top) : TokenDetectDiscs(frame.bitmap, frame.left, frame.top)
+	finally Gdip_DisposeImage(frame.bitmap)
+}
+
+TokenCaptureFrame(hwnd, profile, radius) {
+	if !WinActive("ahk_id " hwnd) || !GetRobloxClientPos(hwnd) || windowWidth != profile.width || windowHeight != profile.height
+		return 0
 	horizontal := Min(windowWidth*0.16, radius*(Abs(profile.xx)+Abs(profile.yx))+35)
 	vertical := Min(windowHeight*0.19, radius*(Abs(profile.xy)+Abs(profile.yy))+45)
 	left := Max(0, Round(profile.footX-horizontal))
@@ -333,21 +347,25 @@ TokenCapture(hwnd, profile, radius, focusOnly := false) {
 	right := Min(windowWidth, Round(profile.footX+horizontal))
 	bottom := Min(Floor(windowHeight*0.86), Round(profile.footY+vertical))
 	if (right-left < 40 || bottom-top < 40)
-		return []
+		return 0
 	bitmap := Gdip_BitmapFromScreen((windowX+left) "|" (windowY+top) "|" (right-left) "|" (bottom-top))
 	if !bitmap
-		return []
-	try return focusOnly ? TokenDetectFocus(bitmap, left, top) : TokenDetectDiscs(bitmap, left, top)
-	finally Gdip_DisposeImage(bitmap)
+		return 0
+	return {bitmap:bitmap, left:left, top:top}
 }
 
 TokenDetectDiscs(bitmap, left := 0, top := 0) {
+	static grid := Buffer(0), visited := Buffer(0)
 	step := 3
 	bitmapWidth := Gdip_GetImageWidth(bitmap), bitmapHeight := Gdip_GetImageHeight(bitmap)
 	columns := bitmapWidth // step, rows := bitmapHeight // step
 	if columns < 6 || rows < 6 || Gdip_LockBits(bitmap, 0, 0, bitmapWidth, bitmapHeight, &stride := 0, &scan := 0, &data := 0, 1)
 		return []
-	grid := Buffer(columns*rows, 0)
+	if grid.Size != columns*rows {
+		grid := Buffer(columns*rows)
+		visited := Buffer(columns*rows, 0)
+	} else
+		DllCall("ntdll\RtlZeroMemory", "Ptr", visited.Ptr, "UPtr", visited.Size)
 	try {
 		Loop rows {
 			y := A_Index-1
@@ -359,7 +377,7 @@ TokenDetectDiscs(bitmap, left := 0, top := 0) {
 		}
 	} finally Gdip_UnlockBits(bitmap, &data)
 
-	visited := Buffer(grid.Size, 0), results := []
+	results := []
 	Loop grid.Size {
 		index := A_Index-1, color := NumGet(grid, index, "UChar")
 		if !color || NumGet(visited, index, "UChar")
@@ -570,7 +588,13 @@ TokenSceneSample(points, limit) {
 TokenSceneOffset(grid, reference, predictedX, predictedY, variance) {
 	expectedX := Round(predictedX/grid.pixelX), expectedY := Round(predictedY/grid.pixelY)
 	reachX := Min(12, 4+Ceil(5*Sqrt(variance))), reachY := Min(8, 3+Ceil(3*Sqrt(variance)))
-	near := TokenSceneMatch(grid, reference.near, expectedX, expectedY, reachX, reachY, 0.4)
+	started := A_TickCount
+	near := 0
+	if variance < 0.25
+		near := TokenSceneMatch(grid, reference.near, expectedX, expectedY, 2, 2, 0.85)
+	if !near
+		near := TokenSceneMatch(grid, reference.near, expectedX, expectedY, reachX, reachY, 0.4)
+	TokenGatherTrace("Scene match took " (A_TickCount-started) " ms.", "scene-time", 15000)
 	if !near
 		return 0
 	far := 0

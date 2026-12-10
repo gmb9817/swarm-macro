@@ -1,37 +1,65 @@
 ; Uses the built-in Windows OCR API, as Natro's StatMonitor does.
-nm_PolarQuestTitle(pPanel, questNames) {
+nm_PolarQuestTitle(pPanel, questNames, deadline := 0) {
+	static known := Map()
 	width := Gdip_GetImageWidth(pPanel)
 	height := Gdip_GetImageHeight(pPanel)
-	headingHeight := 30
-	headingColor := 0xFFE5F0F7
-	y := 1
-	while (y + headingHeight < height) {
-		if (Gdip_GetPixel(pPanel, 3, y) != headingColor
-			|| Gdip_GetPixel(pPanel, 3, y - 1) = headingColor
-			|| Gdip_GetPixel(pPanel, 3, y + headingHeight - 1) != headingColor) {
-			y++
-			continue
+	headingHeight := 30, headingColor := 0xe5f0f7
+	if width < 10 || height <= headingHeight
+		return 0
+	if Gdip_LockBits(pPanel, 0, 0, width, height, &stride := 0, &scan := 0, &data := 0, 1)
+		return 0
+	candidates := []
+	try {
+		y := 1
+		while y + headingHeight < height {
+			x := 3*4
+			if (NumGet(scan, y*stride+x, "UInt") & 0xffffff) != headingColor
+				|| (NumGet(scan, (y-1)*stride+x, "UInt") & 0xffffff) = headingColor
+				|| (NumGet(scan, (y+headingHeight-1)*stride+x, "UInt") & 0xffffff) != headingColor {
+				y++
+				continue
+			}
+			hash := 2166136261
+			Loop 7 {
+				row := (y + A_Index*4)*stride
+				Loop (width-10)//3 {
+					color := NumGet(scan, row+A_Index*12, "UInt")
+					hash := ((hash ^ color)*16777619) & 0xffffffff
+				}
+			}
+			candidates.Push({y:y, key:width ":" hash})
+			y += headingHeight
 		}
-		heading := Gdip_CloneBitmapArea(pPanel, 0, y, width, headingHeight)
-		larger := Gdip_ResizeBitmap(heading, width * 3, headingHeight * 3, 7)
-		try title := nm_QuestOcrText(larger)
-		catch
-			title := ""
-		finally {
-			Gdip_DisposeImage(larger)
-			Gdip_DisposeImage(heading)
+	} finally Gdip_UnlockBits(pPanel, &data)
+
+	for row in candidates {
+		if deadline && A_TickCount >= deadline
+			return 0
+		if known.Has(row.key) {
+			title := known[row.key]
+		} else {
+			heading := Gdip_CloneBitmapArea(pPanel, 0, row.y, width, headingHeight)
+			larger := Gdip_ResizeBitmap(heading, width*3, headingHeight*3, 7)
+			try title := nm_QuestOcrText(larger)
+			catch {
+				continue
+			} finally {
+				Gdip_DisposeImage(larger)
+				Gdip_DisposeImage(heading)
+			}
+			if known.Count >= 256
+				known.Clear()
+			known[row.key] := title
 		}
 		if RegExMatch(title, "i)^p[o0][li1]ar\s+bear\s*[:;]?\s*(.+)$", &match) {
 			name := nm_NormalizeQuestName(match[1])
 			for key in questNames {
 				canonical := nm_NormalizeQuestName(key)
-				; Some Natro keys omit trailing words shown in the game.
-				if (name = canonical || InStr(name, canonical " ") = 1)
-					return {key: key, y: y}
+				if name = canonical || InStr(name, canonical " ") = 1
+					return {key:key, y:row.y}
 			}
-			return {key: "", y: y, text: title}
+			return {key:"", y:row.y, text:title}
 		}
-		y += headingHeight
 	}
 	return 0
 }

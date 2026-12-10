@@ -16,10 +16,11 @@ You should have received a copy of the license along with Natro Macro. If not, p
 #MaxThreads 255
 
 #Include "%A_ScriptDir%\..\lib\nowUnix.ahk"
+#Include "%A_ScriptDir%\..\lib\MacroIpc.ahk"
 
 SetWorkingDir A_ScriptDir
-OnMessage(0x5552, nm_SetGlobalInt)
-OnMessage(0x5556, nm_SetHeartbeat)
+MacroIpc.On(0x5552, nm_SetGlobalInt)
+MacroIpc.On(0x5556, nm_SetHeartbeat)
 
 LastRobloxWindow := LastStatusHeartbeat := LastMainHeartbeat := LastBackgroundHeartbeat := nowUnix()
 MacroState := 0
@@ -34,11 +35,11 @@ Loop
 	DetectHiddenWindows 1
 	; request heartbeat
 	if WinExist("natro_macro ahk_class AutoHotkey")
-		PostMessage 0x5556
+		MacroPost 0x5556
 	if WinExist("Status.ahk ahk_class AutoHotkey")
-		PostMessage 0x5556
+		MacroPost 0x5556
 	if WinExist("background.ahk ahk_class AutoHotkey")
-		PostMessage 0x5556
+		MacroPost 0x5556
 	; check for timeouts
 	if (((MacroState = 2) && (((time - LastMainHeartbeat > 120) && (reason := "Macro Unresponsive Timeout!"))
 		|| ((time - LastBackgroundHeartbeat > 120) && (reason := "Background Script Timeout!"))
@@ -81,18 +82,10 @@ Loop
 
 Send_WM_COPYDATA(StringToSend, TargetScriptTitle, wParam:=0)
 {
-    CopyDataStruct := Buffer(3*A_PtrSize)
-    SizeInBytes := (StrLen(StringToSend) + 1) * 2
-    NumPut("Ptr", SizeInBytes
-		, "Ptr", StrPtr(StringToSend)
-		, CopyDataStruct, A_PtrSize)
-
-	try
-		s := SendMessage(0x004A, wParam, CopyDataStruct,, TargetScriptTitle)
-	catch
-		return -1
-	else
-		return s
+	previous := A_DetectHiddenWindows
+	DetectHiddenWindows true
+	try return MacroIpcText(0x100, StringToSend, TargetScriptTitle, wParam)
+	finally DetectHiddenWindows previous
 }
 
 nm_SetHeartbeat(wParam, *)
@@ -111,6 +104,8 @@ nm_SetGlobalInt(wParam, lParam, *)
 	; enumeration
 	static arr := Map(23, "MacroState")
 
+	if !arr.Has(wParam) || !arr[wParam]
+		return 0
 	var := arr[wParam], %var% := lParam
 	return 0
 }

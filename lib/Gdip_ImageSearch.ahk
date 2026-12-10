@@ -73,79 +73,77 @@
 Gdip_ImageSearch(pBitmapHaystack,pBitmapNeedle,&OutputList:=""
 ,OuterX1:=0,OuterY1:=0,OuterX2:=0,OuterY2:=0,Variation:=0,Trans:=""
 ,SearchDirection:=1,Instances:=1,LineDelim:="`n",CoordDelim:=",") {
+    frame := pBitmapHaystack is GdipSearchFrame ? pBitmapHaystack : GdipSearchFrame(pBitmapHaystack)
+    try return frame.Search(pBitmapNeedle, &OutputList, OuterX1, OuterY1, OuterX2, OuterY2,
+        Variation, Trans, SearchDirection, Instances, LineDelim, CoordDelim)
+    finally {
+        if !(pBitmapHaystack is GdipSearchFrame)
+            frame.Close()
+    }
+}
 
-    ; Some validations that can be done before proceeding any further
-    If !( pBitmapHaystack && pBitmapNeedle )
-        Return -1001
-    If !( ( Variation >= 0 ) && ( Variation <= 255) )
-        return -1002
-    If ( ( OuterX1 < 0 ) || ( OuterY1 < 0 ) )
-        return -1003
-    If !( ( SearchDirection >= 1 ) && ( SearchDirection <= 8) )
-        SearchDirection := 1
-    If ( Instances < 0 )
-        Instances := 0
-
-    ; Getting the dimensions and locking the bits [haystack]
-    Gdip_GetImageDimensions(pBitmapHaystack,&hWidth,&hHeight)
-    ; Last parameter being 1 says the LockMode flag is "READ only"
-    If Gdip_LockBits(pBitmapHaystack,0,0,hWidth,hHeight,&hStride,&hScan,&hBitmapData,1)
-    OR !(hWidth := NumGet(hBitmapData,0,"UInt"))
-    OR !(hHeight := NumGet(hBitmapData,4,"UInt"))
-        Return -1004
-
-    ; Careful! From this point on, we must do the following before returning:
-    ; - unlock haystack bits
-
-    ; Getting the dimensions and locking the bits [needle]
-    Gdip_GetImageDimensions(pBitmapNeedle,&nWidth,&nHeight)
-    ; If Trans is correctly specified, create a backup of the original needle bitmap
-    ; and modify the current one, setting the desired color as transparent.
-    ; Also, since a copy is created, we must remember to dispose the new bitmap later.
-    ; This whole thing has to be done before locking the bits.
-    If ( IsNumber(Trans) && ( Trans >= 0 ) && ( Trans <= 0xFFFFFF) )
-    {
-        pOriginalBmpNeedle := pBitmapNeedle
-        pBitmapNeedle := Gdip_CloneBitmapArea(pOriginalBmpNeedle,0,0,nWidth,nHeight)
-        Gdip_SetBitmapTransColor(pBitmapNeedle,Trans)
-        DumpCurrentNeedle := true
+class GdipSearchFrame {
+    __New(bitmap) {
+        this.bitmap := bitmap
+        this.data := 0
+        if !bitmap
+            return
+        Gdip_GetImageDimensions(bitmap, &width, &height)
+        if (width > 0 && height > 0 && !Gdip_LockBits(bitmap, 0, 0, width, height, &stride, &scan, &data, 1)) {
+            this.width := width, this.height := height
+            this.stride := stride, this.scan := scan, this.data := data
+        }
     }
 
-    ; Careful! From this point on, we must do the following before returning:
-    ; - unlock haystack bits
-    ; - dispose current needle bitmap (if necessary)
-
-    If Gdip_LockBits(pBitmapNeedle,0,0,nWidth,nHeight,&nStride,&nScan,&nBitmapData)
-    OR !(nWidth := NumGet(nBitmapData,0,"UInt"))
-    OR !(nHeight := NumGet(nBitmapData,4,"UInt"))
-    {
-        If IsSet( DumpCurrentNeedle )
-            Gdip_DisposeImage(pBitmapNeedle)
-        Gdip_UnlockBits(pBitmapHaystack,hBitmapData)
-        Return -1005
+    Close() {
+        if this.data {
+            data := this.data
+            this.data := 0
+            Gdip_UnlockBits(this.bitmap, &data)
+        }
     }
-    
-    ; Careful! From this point on, we must do the following before returning:
-    ; - unlock haystack bits
-    ; - unlock needle bits
-    ; - dispose current needle bitmap (if necessary)
 
-    ; Adjust the search box. "OuterX2,OuterY2" will be the last pixel evaluated
-    ; as possibly matching with the needle's first pixel. So, we must avoid going
-    ; beyond this maximum final coordinate.
-    OuterX2 := ( !OuterX2 ? hWidth-nWidth+1 : OuterX2-nWidth+1 )
-    OuterY2 := ( !OuterY2 ? hHeight-nHeight+1 : OuterY2-nHeight+1 )
+    __Delete() => this.Close()
 
-    OutputCount := Gdip_MultiLockedBitsSearch(hStride,hScan,hWidth,hHeight
-    ,nStride,nScan,nWidth,nHeight,&OutputList,OuterX1,OuterY1,OuterX2,OuterY2
-    ,Variation,SearchDirection,Instances,LineDelim,CoordDelim)
+    Search(needle, &output, left, top, right, bottom, variation, trans, direction, instances, lineDelimiter, coordinateDelimiter) {
+        output := ""
+        if !this.bitmap || !needle
+            return -1001
+        if variation < 0 || variation > 255
+            return -1002
+        if left < 0 || top < 0
+            return -1003
+        if !this.data
+            return -1004
 
-    Gdip_UnlockBits(pBitmapHaystack,&hBitmapData)
-    Gdip_UnlockBits(pBitmapNeedle,&nBitmapData)
-    If IsSet( DumpCurrentNeedle )
-        Gdip_DisposeImage(pBitmapNeedle)
+        Gdip_GetImageDimensions(needle, &width, &height)
+        if !width || !height
+            return -1005
+        if IsNumber(trans) && trans >= 0 && trans <= 0xFFFFFF {
+            copy := Gdip_CloneBitmapArea(needle, 0, 0, width, height)
+            if !copy
+                return -1005
+            needle := copy
+        }
 
-    Return OutputCount
+        try {
+            if IsSet(copy)
+                Gdip_SetBitmapTransColor(needle, trans)
+            if Gdip_LockBits(needle, 0, 0, width, height, &stride, &scan, &data, 1)
+                return -1005
+            try {
+                lastX := (right ? Min(right, this.width) : this.width) - width + 1
+                lastY := (bottom ? Min(bottom, this.height) : this.height) - height + 1
+                return Gdip_MultiLockedBitsSearch(this.stride, this.scan, this.width, this.height,
+                    stride, scan, width, height, &output, left, top, lastX, lastY,
+                    variation, direction >= 1 && direction <= 8 ? direction : 1,
+                    Max(0, instances), lineDelimiter, coordinateDelimiter)
+            } finally Gdip_UnlockBits(needle, &data)
+        } finally {
+            if IsSet(copy)
+                Gdip_DisposeImage(copy)
+        }
+    }
 }
 
 ;///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -212,7 +210,7 @@ Gdip_SetBitmapTransColor(pBitmap,TransColor) {
         Loop LEN
             NumPut("UChar", "0x" . SubStr(MCode_SetBmpTrans,(2*A_Index)-1,2), _SetBmpTrans, A_Index-1)
         MCode_SetBmpTrans := ""
-        DllCall("VirtualProtect", Ptr,_SetBmpTrans.Ptr, Ptr,_SetBmpTrans.Size, "uint",0x40, PtrA,0)
+        _SetBmpTrans := GdipExecutablePage(_SetBmpTrans)
     }
     If !pBitmap
         Return -2001
@@ -554,7 +552,7 @@ Gdip_LockedBitsSearch(hStride,hScan,hWidth,hHeight,nStride,nScan,nWidth,nHeight
         Loop LEN
             NumPut("UChar", "0x" . SubStr(MCode_ImageSearch,(2*A_Index)-1,2), _ImageSearch, A_Index-1)
         MCode_ImageSearch := ""
-        DllCall("VirtualProtect", Ptr,_ImageSearch.Ptr, Ptr,_ImageSearch.Size, "uint",0x40, PtrA,0)
+        _ImageSearch := GdipExecutablePage(_ImageSearch)
     }
 
     ; Abort if an initial coordinates is located before a final coordinate

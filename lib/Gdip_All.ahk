@@ -3610,7 +3610,7 @@ Gdip_PixelateBitmap(pBitmap, &pBitmapOut, BlockSize)
 		loop nCount {
 			NumPut("UChar", "0x" SubStr(MCode_PixelateBitmap, (2*A_Index)-1, 2), PixelateBitmap, A_Index-1)
 		}
-		DllCall("VirtualProtect", "UPtr", PixelateBitmap.Ptr, "UPtr", PixelateBitmap.Size, "UInt", 0x40, "UPtr*", 0)
+		PixelateBitmap := GdipExecutablePage(PixelateBitmap)
 	}
 
 	Gdip_GetImageDimensions(pBitmap, &Width:="", &Height:="")
@@ -3890,4 +3890,21 @@ WinGetRect( hwnd, &x:="", &y:="", &w:="", &h:="" ) {
 	y := NumGet(winRect,  4, "UInt")
 	w := NumGet(winRect,  8, "UInt") - x
 	h := NumGet(winRect, 12, "UInt") - y
+}
+
+
+class GdipExecutablePage {
+	__New(code) {
+		this.Ptr := DllCall("VirtualAlloc", "Ptr", 0, "UPtr", code.Size, "UInt", 0x3000, "UInt", 0x04, "Ptr")
+		if !this.Ptr
+			throw OSError()
+		DllCall("ntdll\RtlMoveMemory", "Ptr", this.Ptr, "Ptr", code.Ptr, "UPtr", code.Size)
+		if !DllCall("VirtualProtect", "Ptr", this.Ptr, "UPtr", code.Size, "UInt", 0x20, "UInt*", &previous := 0)
+			throw OSError()
+		DllCall("FlushInstructionCache", "Ptr", -1, "Ptr", this.Ptr, "UPtr", code.Size)
+	}
+	__Delete() {
+		if this.Ptr
+			DllCall("VirtualFree", "Ptr", this.Ptr, "UPtr", 0, "UInt", 0x8000)
+	}
 }

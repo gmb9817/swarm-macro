@@ -17,6 +17,8 @@ You should have received a copy of the license along with Natro Macro. If not, p
 #Warn VarUnset, Off
 
 #Include "%A_ScriptDir%\..\lib"
+#Include "MacroConfig.ahk"
+#Include "MacroIpc.ahk"
 #Include "Gdip_All.ahk"
 #Include "Gdip_ImageSearch.ahk"
 #Include "JSON.ahk"
@@ -41,8 +43,8 @@ status_buffer := [], command_buffer := []
 discordMode := A_Args[1]
 discordCheck := A_Args[2]
 
-webhook := A_Args[3]
-bottoken := A_Args[4]
+webhook := MacroIniRead("settings\nm_config.ini", "Status", "webhook")
+bottoken := MacroIniRead("settings\nm_config.ini", "Status", "bottoken")
 
 MainChannelCheck := A_Args[5]
 MainChannelID := A_Args[6]
@@ -75,8 +77,8 @@ commandPrefix := A_Args[28]
 NightAnnouncementCheck := A_Args[29]
 NightAnnouncementName := A_Args[30]
 NightAnnouncementPingID := A_Args[31]
-NightAnnouncementWebhook := A_Args[32]
-PrivServer := A_Args[33]
+NightAnnouncementWebhook := MacroIniRead("settings\nm_config.ini", "Status", "NightAnnouncementWebhook")
+PrivServer := MacroIniRead("settings\nm_config.ini", "Settings", "PrivServer")
 
 DebugLogEnabled := A_Args[34]
 
@@ -87,12 +89,12 @@ discordUIDCommands := A_Args[37]
 
 pToken := Gdip_Startup()
 OnExit(ExitFunc)
-OnMessage(0x004A, nm_sendPostData, 255)
-OnMessage(0xC2, nm_setStatus, 255)
-OnMessage(0x5552, nm_setGlobalInt, 255)
-OnMessage(0x5553, nm_setGlobalStr, 255)
-OnMessage(0x5556, nm_sendHeartbeat)
-OnMessage(0x5559, nm_sendItemPicture)
+MacroIpc.On(0x100, nm_sendPostData)
+MacroIpc.On(0x101, nm_setStatus)
+MacroIpc.On(0x5552, nm_setGlobalInt, 255)
+MacroIpc.On(0x5553, nm_setGlobalStr, 255)
+MacroIpc.On(0x5556, nm_sendHeartbeat)
+MacroIpc.On(0x5559, nm_sendItemPicture)
 
 discord.SendEmbed("Connected to Discord!", 5066239)
 
@@ -657,7 +659,7 @@ discordUIDCommands_is_role := strlen(discordUIDCommands) && SubStr(discordUIDCom
 Loop
 {
 	(status_buffer.Length > 0) && nm_status(status_buffer[1])
-	(Mod(A_Index, 5) = 0) && discord.GetCommands(MainChannelID)
+	(Mod(A_Index, 20) = 0 && discordUIDCommands && MainChannelID) && discord.GetCommands(MainChannelID)
 	(command_buffer.Length > 0) && nm_command(command_buffer[1])
 	(Mod(A_Index, 10) = 0) && nm_honey()
 	((DebugLogEnabled = 1) && (logsize > 8000000)) && nm_TrimLog(4194304) ; trim to 4MiB
@@ -725,8 +727,12 @@ nm_status(status)
 			|| ((state = "Gathering") && !InStr(objective, "Ended") && (HoneyUpdateSSCheck) && (pBM := CreateHoneyBitmap(1, 0)))
 			|| ((state = "Converting") && (objective = "Backpack") && (HoneyUpdateSSCheck) && (pBM := CreateHoneyBitmap()))))
 		{
-			if !IsSet(pBM)
-				hwnd := GetRobloxHWND(), GetRobloxClientPos(hwnd), pBM := Gdip_BitmapFromScreen((windowWidth > 0) ? (windowX "|" windowY "|" windowWidth "|" windowHeight) : 0)
+			if !IsSet(pBM) {
+				hwnd := GetRobloxHWND()
+				pBM := hwnd && WinActive("ahk_id " hwnd) && GetRobloxClientPos(hwnd)
+					? Gdip_BitmapFromScreen(windowX "|" windowY "|" windowWidth "|" windowHeight)
+					: 0
+			}
 		}
 
 		status_buffer.RemoveAt(1)
@@ -779,12 +785,13 @@ nm_honey()
 		return id := ""
 	if HoneyUpdate
 	{
+		pBM := CreateHoneyBitmap()
+		if !pBM
+			return
 		payload_json := '{"embeds": [{"description": "[' A_Hour ':' A_Min ':' A_Sec '] Current Honey/Pollen", "color": "' HoneyUpdate '", "image": {"url": "attachment://honey.png"}}], "attachments": []}'
 		discord.CreateFormData(&postdata, &contentType
 			, [Map("name","payload_json", "content-type","application/json", "content",payload_json)
-			, Map("name","files[0]", "filename","honey.png", "content-type","image/png", "pBitmap",pBM:=CreateHoneyBitmap())])
-		if pBM <= 0
-			return
+			, Map("name","files[0]", "filename","honey.png", "content-type","image/png", "pBitmap",pBM)])
 		Gdip_DisposeImage(pBM)
 		try id ? discord.EditMessageAPI(id, postdata, contentType) : ((message := JSON.parse(discord.SendMessageAPI(postdata, contentType))).Has("id") && (id := message["id"]))
 	}
@@ -795,10 +802,13 @@ nm_honey()
 CreateHoneyBitmap(honey := 1, backpack := 1)
 {
 	if (!honey && !backpack)
-		return -1
-	hwnd := GetRobloxHWND(), GetRobloxClientPos(hwnd), offsetY := GetYOffset(hwnd)
-	if (windowWidth <= 500)
-		return -2
+		return 0
+	hwnd := GetRobloxHWND()
+	if !hwnd || !WinActive("ahk_id " hwnd) || !GetRobloxClientPos(hwnd) || windowWidth < 600
+		return 0
+	offsetY := GetYOffset(hwnd)
+	if offsetY < 0 || offsetY+36 > windowHeight
+		return 0
 	pBM := Gdip_CreateBitmap(294, (!!honey)*36 + (!!backpack)*35), G := Gdip_GraphicsFromImage(pBM)
 	(honey) && (pBMHoney := Gdip_BitmapFromScreen(windowX + windowWidth//2 - 300 "|" windowY + offsetY "|294|36"), Gdip_DrawImage(G, pBMHoney), Gdip_DisposeImage(pBMHoney))
 	(backpack) && (pBMBackpack := Gdip_BitmapFromScreen(windowX + windowWidth//2 "|" windowY + offsetY "|294|35"), Gdip_DrawImage(G, pBMBackpack, , (!!honey)*36), Gdip_DisposeImage(pBMBackpack))
@@ -810,13 +820,12 @@ CreateHoneyBitmap(honey := 1, backpack := 1)
 nm_command(command)
 {
 	global commandPrefix, MacroState, planters, timers, settings, blender, shrine, priorityListNumeric
-	static ssmode := "All"
-	, defaultPriorityList := ["Night", "Mondo", "Planter", "Bugrun", "Collect", "QuestRotate", "Boost", "GoGather"]
+	static defaultPriorityList := ["Night", "Mondo", "Planter", "Bugrun", "Collect", "QuestRotate", "Boost", "GoGather"]
 
 	id := command.id, params := [], user_id := command.user_id
 
 	if !UserHasPermission() {
-		discord.SendEmbed("Only <@" discordUIDCommands "> can use commands", 16711731,,,,id)
+		discord.SendEmbed("This Discord account is not authorized to control the macro.", 16711731,,,,id)
 		return command_buffer.RemoveAt(1)
 	}
 
@@ -824,7 +833,7 @@ nm_command(command)
 	UserHasPermission(){
 		; no whitelist enabled
 		if !discordUIDCommands
-			return 1
+			return false
 
 		; whitelisted is user, user = msg author
 		if (!discordUIDCommands_is_role && discordUIDCommands = user_id) 
@@ -844,6 +853,10 @@ nm_command(command)
 		if (A_LoopField != "")
 			params.Push(A_LoopField)
 	params.Length := 10, params.Default := ""
+	if RegExMatch(params[1], "i)^(?:send|upload|download|click|activate|minimize|maximize|restore|move|resize|debug|debuglog|log)$") {
+		discord.SendEmbed("This command is disabled in Swarm Macro.", 16711731,,,,id)
+		return command_buffer.RemoveAt(1)
+	}
 
 	switch (name := params[1]), 0
 	{
@@ -929,36 +942,7 @@ nm_command(command)
 						"value": "Gets the current value of a setting in the macro",
 						"inline": true
 					},
-					{
-						"name": "' commandPrefix 'send [keys]",
-						"value": "Uses AHK`'s ``Send`` command (see docs)",
-						"inline": true
-					},
-					{
-						"name": "' commandPrefix 'upload [filepath]",
-						"value": "Uploads a specific file from ``filepath``",
-						"inline": true
-					},
-					{
-						"name": "' commandPrefix 'download [directory]",
-						"value": "Downloads the attached file to ``directory``",
-						"inline": true
-					},
-					{
-						"name": "' commandPrefix 'click [options]",
-						"value": "Uses AHK`'s ``Click`` command (see docs)",
-						"inline": true
-					},
-					{
-						"name": "' commandPrefix 'activate [window]",
-						"value": "Uses ``WinActivate`` to activate a window",
-						"inline": true
-					},
-					{
-						"name": "' commandPrefix 'minimize [window]",
-						"value": "Uses ``WinMinimize`` to minimize a window",
-						"inline": true
-					},
+
 					{
 						"name": "' commandPrefix 'shiftlock [on/off]",
 						"value": "Enables/disables Shift Lock switch in-game",
@@ -1060,11 +1044,7 @@ nm_command(command)
 						"value": "Keeps/replaces an amulet if prompt is on screen",
 						"inline": true
 					},
-					{
-						"name": "' commandPrefix 'log",
-						"value": "Uploads your debug_log.txt",
-						"inline": true
-					},
+
 					{
 						"name": "' commandPrefix 'planters",
 						"value": "Displays information about placed planters",
@@ -1096,44 +1076,21 @@ nm_command(command)
 
 
 		case "ss","screenshot":
-		switch params[2], 0
-		{
-			case "mode":
-			if ((params[3] = "all") || (params[3] = "window") || (params[3] = "screen"))
-			{
-				ssmode := RegExReplace(params[3], "(?:^|\.|\R)[- 0-9\*\(]*\K(.)([^\.\r\n]*)", "$U1$L2")
-				discord.SendEmbed("Set screenshot mode to " ssmode "!", 5066239, , , , id)
+		hwnd := GetRobloxHWND()
+		if hwnd && WinActive("ahk_id " hwnd) && GetRobloxClientPos(hwnd) {
+			pBM := Gdip_BitmapFromScreen(windowX "|" windowY "|" windowWidth "|" windowHeight)
+			if pBM {
+				try discord.SendImage(pBM, "ss.png", id)
+				finally Gdip_DisposeImage(pBM)
 			}
-			else
-				discord.SendEmbed("Invalid ``Mode``!\nMust be either ``All``, ``Window``, or ``Screen``", 16711731, , , , id)
-
-			default:
-			switch ssmode, 0
-			{
-				case "all":
-				pBM := Gdip_BitmapFromScreen()
-
-				case "window":
-				WinGetClientPos &x, &y, &w, &h, "A"
-				pBM := Gdip_BitmapFromScreen((w > 0) ? (x "|" y "|" w "|" h) : 0)
-
-				case "screen":
-				pBM := Gdip_BitmapFromScreen(1)
-
-				default:
-				discord.SendEmbed("Error: Invalid screenshot mode!", 16711731, , , , id)
-				pBM := Gdip_BitmapFromScreen()
-			}
-			discord.SendImage(pBM, "ss.png", id)
-			Gdip_DisposeImage(pBM)
-		}
-
+		} else
+			discord.SendEmbed("Bring Roblox to the foreground to capture its game window.", 16711731,,,,id)
 
 		case "stop","reload":
 		DetectHiddenWindows 1
 		if WinExist("natro_macro ahk_class AutoHotkey")
 		{
-			PostMessage 0x5550, 3
+			MacroPost 0x5550, 3
 			discord.SendEmbed("Stopping Macro...", 5066239, , , , id)
 		}
 		else
@@ -1148,7 +1105,7 @@ nm_command(command)
 			DetectHiddenWindows 1
 			if WinExist("natro_macro ahk_class AutoHotkey")
 			{
-				PostMessage 0x5550, 2
+				MacroPost 0x5550, 2
 				discord.SendEmbed(((MacroState = 2) ? "Pausing" : "Unpausing") " Macro...", 5066239, , , , id)
 			}
 			else
@@ -1161,7 +1118,7 @@ nm_command(command)
 		{
 			DetectHiddenWindows 1
 			if WinExist("natro_macro ahk_class AutoHotkey"){
-				PostMessage 0x5550, 1
+				MacroPost 0x5550, 1
 				discord.SendEmbed("Starting Macro...", 5066239, , , , id)
 			}
 			else
@@ -1236,7 +1193,7 @@ nm_command(command)
 			DetectHiddenWindows 1
 			if WinExist("natro_macro ahk_class AutoHotkey")
 			{
-				PostMessage 0x5557, delay
+				MacroPost 0x5557, delay
 				discord.SendEmbed((delay > 0) ? ("Rejoining after " delay " seconds!") : "Rejoining...", 5066239, , , , id)
 			}
 			else
@@ -1246,16 +1203,13 @@ nm_command(command)
 			discord.SendEmbed("Reconnect delay must be an integer less than or equal to 600!\nYou entered ``" params[2] "``.", 16711731, , , , id)
 
 
-		case "log":
-		discord.SendFile("settings\debug_log.txt", id)
-
 
 		case "keep":
 		DetectHiddenWindows 1
 		if WinExist("natro_macro ahk_class AutoHotkey")
 		{
 			try
-				result := SendMessage(0x5558, 1, , , , , , , 2000)
+				result := MacroSend(0x5558, 1, , , , , , , 2000)
 			catch
 				result := -1
 			switch result
@@ -1282,7 +1236,7 @@ nm_command(command)
 		if WinExist("natro_macro ahk_class AutoHotkey")
 		{
 			try
-				result := SendMessage(0x5558, 2, , , , , , , 2000)
+				result := MacroSend(0x5558, 2, , , , , , , 2000)
 			catch
 				result := -1
 			switch result
@@ -1828,7 +1782,7 @@ nm_command(command)
 		if ((newPrefix := SubStr(params[2], 1, 3)) && (StrLen(newPrefix) > 0))
 		{
 			commandPrefix := newPrefix
-			IniWrite commandPrefix, "settings\nm_config.ini", "Status", "commandPrefix"
+			MacroIniWrite commandPrefix, "settings\nm_config.ini", "Status", "commandPrefix"
 			discord.SendEmbed("Set ``" newPrefix "`` as your command prefix!" ((StrLen(params[2]) > 3) ? "\nThe maximum prefix length is 3." : ""), 5066239, , , , id)
 		}
 		else
@@ -1966,47 +1920,6 @@ nm_command(command)
 				discord.SendEmbed("``" (k ? k : "<blank>") "`` is not a valid variable!", 16711731, , , , id)
 		}
 
-		case "send":
-		Send (options := Trim(SubStr(command.content, InStr(command.content, name)+StrLen(name))))
-		discord.SendEmbed('Used ``````ahk\nSend \"' StrReplace(options, '"', '\"') '\"``````', 5066239, , , , id)
-
-
-		case "upload":
-		discord.SendFile(Trim(SubStr(command.content, InStr(command.content, name)+StrLen(name))), id)
-
-
-		case "download":
-		if (url := command.url)
-		{
-			path := StrReplace(RTrim(StrReplace(Trim(SubStr(command.content, InStr(command.content, name)+StrLen(name))), "/", "\"), "\"), "\\", "\"), message := ""
-			if (StrLen(path) > 0)
-			{
-				if !FileExist(path)
-				{
-					try
-						DirCreate(path), message .= 'Created folder ``' StrReplace(StrReplace(path, "\", "\\"), '"', '\"') '``\n'
-					catch as e
-						message .= "DirCreate Error:\n" e.Message " " e.What "\n\n"
-				}
-				if InStr(FileExist(path), "D")
-				{
-					SplitPath url, &filename
-					(pos := InStr(filename, "?")) && (filename := SubStr(filename, 1, pos-1))
-					try
-					{
-						Download url, (path .= "\" filename)
-						discord.SendEmbed(message .= 'Downloaded ``' StrReplace(StrReplace(path, "\", "\\"), '"', '\"') '``', 5066239, , , , id)
-					}
-					catch as e
-						discord.SendEmbed(message .= "Download Error:\n" e.Message " " e.What, 16711731, , , , id)
-				}
-			}
-			else
-				discord.SendEmbed("You must specify a valid directory!", 16711731, , , , id)
-		}
-		else
-			discord.SendEmbed("No attachment found to download!", 16711731, , , , id)
-
 
 		case "click":
 		switch params[2], 0
@@ -2077,7 +1990,7 @@ nm_command(command)
 			if WinExist("natro_macro ahk_class AutoHotkey")
 			{
 				try
-					result := SendMessage(0x5551, state, , , , , , , 2000)
+					result := MacroSend(0x5551, state, , , , , , , 2000)
 				catch
 					result := -1
 				switch result
@@ -2119,7 +2032,7 @@ nm_command(command)
 			{
 				n := params[3]
 				Iniwrite 0, "settings\nm_config.ini", "Shrine", "LastShrine"
-				IniWrite n, "settings\nm_config.ini", "Shrine", "ShrineRot"
+				MacroIniWrite n, "settings\nm_config.ini", "Shrine", "ShrineRot"
 				discord.SendEmbed("Readied Slot " n "!", 5066239, , , , id)
 			}
 			else
@@ -2129,15 +2042,15 @@ nm_command(command)
 			if ((params[3] = 1) || (params[3] = 2) || (params[3] = 3))
 			{
 				n := params[3]
-				IniWrite "None", "settings\nm_config.ini", "Shrine", "ShrineItem" n
-				IniWrite "0", "settings\nm_config.ini", "Shrine", "ShrineAmount" n
+				MacroIniWrite "None", "settings\nm_config.ini", "Shrine", "ShrineItem" n
+				MacroIniWrite "0", "settings\nm_config.ini", "Shrine", "ShrineAmount" n
 				Iniwrite "1", "settings\nm_config.ini", "Shrine", "ShrineIndex" n
 				Iniwrite "0", "settings\nm_config.ini", "Shrine", "LastShrine"
 				DetectHiddenWindows 1
 				if WinExist("natro_macro ahk_class AutoHotkey") {
-					PostMessage 0x5552, 230+n, 0 ; ShrineAmount
-					PostMessage 0x5553, 56+n, 9 ; ShrineIndex
-					PostMessage 0x5553, 54+n, 9 ; ShrineItem
+					MacroPost 0x5552, 230+n, 0 ; ShrineAmount
+					MacroPost 0x5553, 56+n, 9 ; ShrineIndex
+					MacroPost 0x5553, 54+n, 9 ; ShrineItem
 				}
 				discord.SendEmbed("Cleared Slot " n "!", 5066239, , , , id)
 			}
@@ -2196,10 +2109,10 @@ nm_command(command)
 			if ((params[3] = 1) || (params[3] = 2) || (params[3] = 3))
 			{
 				n := params[3]
-				IniWrite 0, "settings\nm_config.ini", "Blender", "BlenderCount" n
+				MacroIniWrite 0, "settings\nm_config.ini", "Blender", "BlenderCount" n
 				Iniwrite 0, "settings\nm_config.ini", "Blender", "BlenderTime" n
-				IniWrite n, "settings\nm_config.ini", "Blender", "BlenderRot"
-				IniWrite 1, "settings\nm_config.ini", "Blender", "BlenderEnd"
+				MacroIniWrite n, "settings\nm_config.ini", "Blender", "BlenderRot"
+				MacroIniWrite 1, "settings\nm_config.ini", "Blender", "BlenderEnd"
 				discord.SendEmbed("Readied Slot " n "!", 5066239, , , , id)
 			}
 			else
@@ -2209,18 +2122,18 @@ nm_command(command)
 			if ((params[3] = 1) || (params[3] = 2) || (params[3] = 3))
 			{
 				n := params[3]
-				IniWrite "None", "settings\nm_config.ini", "Blender", "BlenderItem" n
-				IniWrite 0, "settings\nm_config.ini", "Blender", "BlenderAmount" n
-				IniWrite 0, "settings\nm_config.ini", "Blender", "BlenderCount" n
+				MacroIniWrite "None", "settings\nm_config.ini", "Blender", "BlenderItem" n
+				MacroIniWrite 0, "settings\nm_config.ini", "Blender", "BlenderAmount" n
+				MacroIniWrite 0, "settings\nm_config.ini", "Blender", "BlenderCount" n
 				Iniwrite 1, "settings\nm_config.ini", "Blender", "BlenderIndex" n
 				Iniwrite 0, "settings\nm_config.ini", "Blender", "BlenderTime" n
-				IniWrite n, "settings\nm_config.ini", "Blender", "BlenderRot"
+				MacroIniWrite n, "settings\nm_config.ini", "Blender", "BlenderRot"
 				DetectHiddenWindows 1
 				if WinExist("natro_macro ahk_class AutoHotkey") {
-					PostMessage 0x5552, 232+n, 0 ; BlenderAmount
-					PostMessage 0x5552, 238+n, 0 ; BlenderTime
-					PostMessage 0x5553, 58+n, 8 ; BlenderIndex
-					PostMessage 0x5553, 61+n, 8 ; BlenderItem
+					MacroPost 0x5552, 232+n, 0 ; BlenderAmount
+					MacroPost 0x5552, 238+n, 0 ; BlenderTime
+					MacroPost 0x5553, 58+n, 8 ; BlenderIndex
+					MacroPost 0x5553, 61+n, 8 ; BlenderItem
 				}
 				discord.SendEmbed("Cleared Slot " n "!", 5066239, , , , id)
 
@@ -2433,47 +2346,8 @@ nm_command(command)
 		else
 			DetectHiddenWindows 1
 			if WinExist("natro_macro ahk_class AutoHotkey")
-				SendMessage(0x5559, ObjHasValue(items,closestItem.item),,,,,,,2000)	
+				MacroSend(0x5559, ObjHasValue(items,closestItem.item),,,,,,,2000)
 			DetectHiddenWindows 0
-
-		case 'Debug', 'Debuglog':
-			DetectHiddenWindows 1
-			if WinExist("natro_macro ahk_class AutoHotkey"){
-				static os_version:='', processorName:='', RAMAmount:=''
-				if !os_version || !processorName || !RAMAmount
-					winmgmts := ComObjGet("winmgmts:")
-				if !os_version
-					for objItem in winmgmts.ExecQuery("SELECT * FROM Win32_OperatingSystem")
-						os_version := Trim(StrReplace(StrReplace(StrReplace(StrReplace(objItem.Caption, "Microsoft"), "Майкрософт"), "مايكروسوفت"), "微软"))
-				if !processorName
-					for objItem in winmgmts.ExecQuery("SELECT * FROM Win32_Processor")
-						processorName := Trim(objItem.Name)
-				if !RAMAmount {
-					MEMORYSTATUSEX := Buffer(64,0)
-					NumPut("uint", 64, MEMORYSTATUSEX)
-					DllCall("kernel32\GlobalMemoryStatusEx", "ptr", MEMORYSTATUSEX)
-					RAMAmount := Round(NumGet(MEMORYSTATUSEX, 8, "int64") / 1073741824, 1)
-				}
-				
-				try result := SendMessage(0x5560, 1)
-
-				if !result
-					discord.SendEmbed("Timed out", 5066239, , , , id)
-				else {
-					point(key, value) => "`n- " key ": " value
-					str := A_Clipboard
-					str := StrReplace(str, '%RAM%', point('RAM', RAMAmount 'GB'))
-					str := StrReplace(str, '%OS%', point('OS', os_version ' (' (A_Is64bitOS ? '64-bit' : '32-bit') ')'))
-					str := StrReplace(str, '%CPU%', point('CPU', processorName))
-					str := StrReplace(StrReplace(StrReplace(str, '\', '\\'), '`n', '\n'), '`r', '')
-				}
-				A_Clipboard := str
-				discord.SendEmbed('**Debug Log**\nTo get help with debugging you can join [our discord](https:\/\/discord.gg\/invite\/xbkXjwWh8U)', , str, , , id)
-			}
-			DetectHiddenWindows 0
-
-
-		#Include "*i %A_ScriptDir%\..\settings\personal_commands.ahk"
 
 
 		default:
@@ -2536,14 +2410,14 @@ nm_TrimLog(size)
 
 nm_setStatus(wParam, lParam, *)
 {
-	return status_buffer.Push(StrGet(lParam))
+	return status_buffer.Push(lParam)
 }
 
 nm_sendPostData(wParam, lParam, *) ; currently only ReportChannelID
 {
 	Critical
 	global ReportChannelID, MainChannelID
-	discord.SendMessageAPI(StrGet(NumGet(lParam + 2*A_PtrSize, "UPtr")), "application/json", (StrLen(ReportChannelID) > 16) ? ReportChannelID : MainChannelID)
+	discord.SendMessageAPI(lParam, "application/json", (StrLen(ReportChannelID) > 16) ? ReportChannelID : MainChannelID)
 	return 0
 }
 
@@ -2554,24 +2428,24 @@ UpdateStr(var, value, section)
 	global
 	static sections := Map("Boost",1,"Collect",2,"Gather",3,"Planters",4,"Quests",5,"Settings",6,"Status",7,"Blender",8,"Shrine",9)
 	try %var% := value
-	IniWrite value, "settings\nm_config.ini", section, var
+	MacroIniWrite value, "settings\nm_config.ini", section, var
 	DetectHiddenWindows 1
 	if WinExist("natro_macro ahk_class AutoHotkey")
-		PostMessage 0x5553, settings[var].enum, sections[section]
+		MacroPost 0x5553, settings[var].enum, sections[section]
 	if WinExist("background.ahk ahk_class AutoHotkey")
-		PostMessage 0x5553, settings[var].enum, sections[section]
+		MacroPost 0x5553, settings[var].enum, sections[section]
 }
 
 UpdateInt(var, value, section)
 {
 	global
 	try %var% := value
-	IniWrite value, "settings\nm_config.ini", section, var
+	MacroIniWrite value, "settings\nm_config.ini", section, var
 	DetectHiddenWindows 1
 	if WinExist("natro_macro ahk_class AutoHotkey")
-		PostMessage 0x5552, settings[var].enum, value
+		MacroPost 0x5552, settings[var].enum, value
 	if WinExist("background.ahk ahk_class AutoHotkey")
-		PostMessage 0x5552, settings[var].enum, value
+		MacroPost 0x5552, settings[var].enum, value
 }
 
 nm_setGlobalInt(wParam, lParam, *)
@@ -2582,6 +2456,8 @@ nm_setGlobalInt(wParam, lParam, *)
 	; enumeration
 	#Include %A_ScriptDir%\..\lib\enum\EnumInt.ahk
 
+	if !arr.Has(wParam) || !arr[wParam]
+		return 0
 	var := arr[wParam], %var% := lParam
 	return 0
 }
@@ -2595,8 +2471,10 @@ nm_setGlobalStr(wParam, lParam, *)
 	#Include %A_ScriptDir%\..\lib\enum\EnumStr.ahk
 	static sections := ["Boost","Collect","Gather","Planters","Quests","Settings","Status","Blender","Shrine"]
 
+	if !arr.Has(wParam) || !sections.Has(lParam)
+		return 0
 	var := arr[wParam], section := sections[lParam]
-	%var% := IniRead(A_ScriptDir "\..\settings\nm_config.ini", section, var)
+	%var% := MacroIniRead(A_ScriptDir "\..\settings\nm_config.ini", section, var)
 
 	UpdateStrActions(var)
 	return 0
@@ -2616,7 +2494,7 @@ nm_sendHeartbeat(*)
 	Critical
 	DetectHiddenWindows 1
 	if WinExist("Heartbeat.ahk ahk_class AutoHotkey") {
-		PostMessage 0x5556, 3
+		MacroPost 0x5556, 3
 	}
 	return 0
 }
@@ -2634,9 +2512,16 @@ nm_sendItemPicture(wParam, lParam,*) {
 					discord.SendEmbed("Can't open inventory!", 16711731)
 			}
 		default:
-			GetRobloxClientPos()
-			discord.SendEmbed("Item Found!", 5066239, , (pBMScreen := Gdip_BitmapFromScreen(windowX "|" wParam "|306|97")))
-			Gdip_DisposeImage(pBMScreen)
+			hwnd := GetRobloxHWND()
+			if !hwnd || !WinActive("ahk_id " hwnd) || !GetRobloxClientPos(hwnd)
+				return 0
+			if windowWidth < 306 || wParam < windowY || wParam+97 > windowY+windowHeight
+				return 0
+			pBMScreen := Gdip_BitmapFromScreen(windowX "|" wParam "|306|97")
+			if pBMScreen {
+				try discord.SendEmbed("Item Found!", 5066239, , pBMScreen)
+				finally Gdip_DisposeImage(pBMScreen)
+			}
 	}
 }
 

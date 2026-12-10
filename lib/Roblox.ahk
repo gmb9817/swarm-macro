@@ -1,4 +1,4 @@
-﻿/***********************************************************
+/***********************************************************
 * @description: Functions for automating the Roblox window
 * @author SP
 ***********************************************************/
@@ -23,18 +23,17 @@ GetRobloxClientPos(hwnd?)
 ; Returns: hWnd = successful; 0 = window not found
 GetRobloxHWND()
 {
-	if (hwnd := WinExist("Roblox ahk_exe RobloxPlayerBeta.exe"))
-		return hwnd
-	else if (WinExist("Roblox ahk_exe ApplicationFrameHost.exe"))
-    {
-        try
-            hwnd := ControlGetHwnd("ApplicationFrameInputSinkWindow1")
-        catch TargetError
-		    hwnd := 0
-        return hwnd
-    }
-	else
-		return 0
+	static cached := 0, cacheUntil := 0
+	if cached && A_TickCount < cacheUntil && WinExist("ahk_id " cached)
+		return cached
+	cached := WinExist("Roblox ahk_exe RobloxPlayerBeta.exe")
+	if !cached && WinExist("Roblox ahk_exe ApplicationFrameHost.exe") {
+		try cached := ControlGetHwnd("ApplicationFrameInputSinkWindow1")
+		catch TargetError
+			cached := 0
+	}
+	cacheUntil := A_TickCount + 250
+	return cached
 }
 
 ; Finds the y-offset of GUI elements in the current Roblox window

@@ -15,6 +15,8 @@ You should have received a copy of the license along with Natro Macro. If not, p
 #Requires AutoHotkey v2.0
 
 #Include "%A_ScriptDir%\..\lib"
+#Include "MacroConfig.ahk"
+#Include "MacroIpc.ahk"
 #Include "Gdip_All.ahk"
 #Include "Gdip_ImageSearch.ahk"
 #Include "HasteStacks.ahk"
@@ -121,10 +123,10 @@ stats := [["Total Boss Kills",0],["Total Vic Kills",0],["Total Bug Kills",0],["T
 backpack_values := Map()
 
 ; enable receiving of messages
-OnMessage(0x5554, SetStatus, 255)
-OnMessage(0x5555, IncrementStat, 255)
-OnMessage(0x5556, SetAbility, 255)
-OnMessage(0x5557, SetBackpack, 255)
+MacroIpc.On(0x5554, SetStatus, 255)
+MacroIpc.On(0x5555, IncrementStat, 255)
+MacroIpc.On(0x5556, SetAbility, 255)
+MacroIpc.On(0x5557, SetBackpack, 255)
 
 
 
@@ -439,226 +441,235 @@ DetectBuffs()
 	; create bitmap for buffs
 	pBMArea := Gdip_BitmapFromScreen(windowX "|" windowY+offsetY+30 "|" windowWidth "|50")
 
-	; basic on/off
-	for v in ["jbshare","babylove","festivemark","guiding"]
-		buff_values[v][i] := (Gdip_ImageSearch(pBMArea, buff_bitmaps["pBM" v], , , 30, , , InStr(v, "mark") ? 6 : (v = "guiding") ? 10 : 0, , 7) = 1)
-
-	; bear morphs
-	buff_values["bear"][i] := 0
-	for v in ["Brown","Black","Panda","Polar","Gummy","Science","Mother"]
-	{
-		if (Gdip_ImageSearch(pBMArea, buff_bitmaps["pBMBear" v], , , 43, , 45, 8, , 2) = 1)
-		{
-			buff_values["bear"][i] := 1
-			break
-		}
+	frame := GdipSearchFrame(pBMArea)
+	if !frame.data {
+		Gdip_DisposeImage(pBMArea)
+		return ""
 	}
+	try {
+		; basic on/off
+		for v in ["jbshare","babylove","festivemark","guiding"]
+			buff_values[v][i] := (Gdip_ImageSearch(frame, buff_bitmaps["pBM" v], , , 30, , , InStr(v, "mark") ? 6 : (v = "guiding") ? 10 : 0, , 7) = 1)
 
-	; basic x1-x10
-	for v in ["focus","bombcombo","balloonaura","clock","honeymark","pollenmark","reindeerfetch"]
-	{
-		if (Gdip_ImageSearch(pBMArea, buff_bitmaps["pBM" v], &list, , InStr(v, "mark") ? 20 : 30, , 50, InStr(v, "mark") ? 6 : 0, , 7) != 1)
+		; bear morphs
+		buff_values["bear"][i] := 0
+		for v in ["Brown","Black","Panda","Polar","Gummy","Science","Mother"]
 		{
-			buff_values[v][i] := 0
-			continue
-		}
-
-		x := SubStr(list, 1, InStr(list, ",")-1)
-
-		Loop 9
-		{
-			if (Gdip_ImageSearch(pBMArea, buff_characters[10-A_Index], , x-20, 15, x, 50) = 1)
+			if (Gdip_ImageSearch(frame, buff_bitmaps["pBMBear" v], , , 43, , 45, 8, , 2) = 1)
 			{
-				buff_values[v][i] := (A_Index = 9) ? 10 : 10 - A_Index
+				buff_values["bear"][i] := 1
 				break
 			}
-			if (A_Index = 9)
-				buff_values[v][i] := 1
-		}
-	}
-
-	; mondo
-	for v in ["mondo"]
-	{
-		if (Gdip_ImageSearch(pBMArea, buff_bitmaps["pBM" v], &list, , 20, , 46, 21, , 7) != 1)
-		{
-			buff_values[v][i] := 0
-			continue
 		}
 
-		x := SubStr(list, 1, InStr(list, ",")-1)
-
-		Loop 9
+		; basic x1-x10
+		for v in ["focus","bombcombo","balloonaura","clock","honeymark","pollenmark","reindeerfetch"]
 		{
-			if (Gdip_ImageSearch(pBMArea, buff_characters[10-A_Index], , x+16, 20, x+36, 46) = 1)
+			if (Gdip_ImageSearch(frame, buff_bitmaps["pBM" v], &list, , InStr(v, "mark") ? 20 : 30, , 50, InStr(v, "mark") ? 6 : 0, , 7) != 1)
 			{
-				buff_values[v][i] := (A_Index = 9) ? 10 : 10 - A_Index
-				break
-			}
-			if (A_Index = 9)
-				buff_values[v][i] := 1
-		}
-	}
-
-	; melody / haste
-	x := 0
-	Loop 3 ; melody, haste, coconut haste
-	{
-		if (Gdip_ImageSearch(pBMArea, buff_bitmaps["pBMHaste"], &list, x, 30, , , , , 6) != 1)
-			break
-
-		coords := StrSplit(list, ",")
-		x := coords[1] + 0, y := coords[2] + 0
-		if ((s := Gdip_ImageSearch(pBMArea, buff_bitmaps["pBMMelody"], , x+2, 15, x+34, 40, 12)) != 1)
-		{
-			if !buff_values["haste"].Has(i)
-				buff_values["haste"][i] := ReadHasteStacks(pBMArea, x, y, buff_characters, 18)
-		}
-		else if (s = 1)
-			buff_values["melody"][i] := 1
-
-		x += 44
-	}
-	for v in ["melody","haste"]
-		if !buff_values[v].Has(i)
-			buff_values[v][i] := 0
-
-	; colour boost x1-x10
-	x := windowWidth
-	Loop 3
-	{
-		if (Gdip_ImageSearch(pBMArea, buff_bitmaps["pBMBoost"], &list, , 30, x, , , , 7) != 1)
-			break
-
-		x := SubStr(list, 1, InStr(list, ",")-1)
-		y := SubStr(list, InStr(list, ",")+1)
-
-		; obtain colour of boost buff
-		pBMPxRed := Gdip_CreateBitmap(1,2), pBMPxBlue := Gdip_CreateBitmap(1,2)
-		pGRed := Gdip_GraphicsFromImage(pBMPxRed), pGBlue := Gdip_GraphicsFromImage(pBMPxBlue)
-		Gdip_GraphicsClear(pGRed, 0xffe46156), Gdip_GraphicsClear(pGBlue, 0xff56a4e4)
-		Gdip_DeleteGraphics(pGRed), Gdip_DeleteGraphics(pGBlue)
-		v := (Gdip_ImageSearch(pBMArea, pBMPxRed, , x-30, 15, x-4, 34, 20, , , 2) = 2) ? "redboost"
-			: (Gdip_ImageSearch(pBMArea, pBMPxBlue, , x-30, 15, x-4, 34, 20, , , 2) = 2) ? "blueboost"
-			: "whiteboost"
-		Gdip_DisposeImage(pBMPxRed), Gdip_DisposeImage(pBMPxBlue)
-
-		; find stack number
-		Loop 9
-		{
-			if Gdip_ImageSearch(pBMArea, buff_characters[10-A_Index], , x-20, 15, x, 50)
-			{
-				buff_values[v][i] := (A_Index = 9) ? 10 : 10 - A_Index
-				break
-			}
-			if (A_Index = 9)
-				buff_values[v][i] := 1
-		}
-
-		x -= 2*y-53 ; take away width of buff square to prevent duplication
-	}
-	for v in ["redboost","blueboost","whiteboost"]
-		if !buff_values[v].Has(i)
-			buff_values[v][i] := 0
-
-	; 2 digit
-	for v in ["blessing","inspire"]
-	{
-		if (v = "blessing") && (Gdip_ImageSearch(pBMArea, buff_bitmaps["pBMBlessingx100"], , , 20, , , 21, , 6)=1)
-		{
-			buff_values["blessing"][i] := "100"
-			continue
-		}
-		if (Gdip_ImageSearch(pBMArea, buff_bitmaps["pBM" v], &list, , 20, , , (v = "blessing") ? 21 : 0, , (v = "blessing") ? 6 : 7) != 1)
-		{
-			buff_values[v][i] := 0
-			continue
-		}
-
-		x := SubStr(list, 1, InStr(list, ",")-1)
-
-		(digits := Map()).Default := ""
-
-		Loop 10
-		{
-			n := 10-A_Index
-			if ((n = 1) || (n = 3))
+				buff_values[v][i] := 0
 				continue
-			Gdip_ImageSearch(pBMArea, buff_characters[n], &list:="", ((v = "blessing") ? x+8 : x-20), 15, ((v = "blessing") ? x+36 : x), 50, 1, , 5, 5, , "`n")
-			Loop Parse list, "`n"
-				if (A_Index & 1)
-					digits[Integer(A_LoopField)] := n
+			}
+
+			x := SubStr(list, 1, InStr(list, ",")-1)
+
+			Loop 9
+			{
+				if (Gdip_ImageSearch(frame, buff_characters[10-A_Index], , x-20, 15, x, 50) = 1)
+				{
+					buff_values[v][i] := (A_Index = 9) ? 10 : 10 - A_Index
+					break
+				}
+				if (A_Index = 9)
+					buff_values[v][i] := 1
+			}
 		}
 
-		for m,n in [1,3]
+		; mondo
+		for v in ["mondo"]
 		{
-			Gdip_ImageSearch(pBMArea, buff_characters[n], &list:="", ((v = "blessing") ? x+8 : x-20), 15, ((v = "blessing") ? x+36 : x), 50, 1, , 5, 5, , "`n")
-			Loop Parse list, "`n"
+			if (Gdip_ImageSearch(frame, buff_bitmaps["pBM" v], &list, , 20, , 46, 21, , 7) != 1)
 			{
-				if (A_Index & 1)
+				buff_values[v][i] := 0
+				continue
+			}
+
+			x := SubStr(list, 1, InStr(list, ",")-1)
+
+			Loop 9
+			{
+				if (Gdip_ImageSearch(frame, buff_characters[10-A_Index], , x+16, 20, x+36, 46) = 1)
 				{
-					if (((n = 1) && (digits[A_LoopField - 5] = 4)) || ((n = 3) && (digits[A_LoopField - 1] = 8)))
-						continue
-					digits[Integer(A_LoopField)] := n
+					buff_values[v][i] := (A_Index = 9) ? 10 : 10 - A_Index
+					break
+				}
+				if (A_Index = 9)
+					buff_values[v][i] := 1
+			}
+		}
+
+		; melody / haste
+		x := 0
+		Loop 3 ; melody, haste, coconut haste
+		{
+			if (Gdip_ImageSearch(frame, buff_bitmaps["pBMHaste"], &list, x, 30, , , , , 6) != 1)
+				break
+
+			coords := StrSplit(list, ",")
+			x := coords[1] + 0, y := coords[2] + 0
+			if ((s := Gdip_ImageSearch(frame, buff_bitmaps["pBMMelody"], , x+2, 15, x+34, 40, 12)) != 1)
+			{
+				if !buff_values["haste"].Has(i)
+					buff_values["haste"][i] := ReadHasteStacksPixels(frame.scan, frame.stride, frame.width, frame.height, x, y, buff_characters, 18)
+			}
+			else if (s = 1)
+				buff_values["melody"][i] := 1
+
+			x += 44
+		}
+		for v in ["melody","haste"]
+			if !buff_values[v].Has(i)
+				buff_values[v][i] := 0
+
+		; colour boost x1-x10
+		x := windowWidth
+		Loop 3
+		{
+			if (Gdip_ImageSearch(frame, buff_bitmaps["pBMBoost"], &list, , 30, x, , , , 7) != 1)
+				break
+
+			x := SubStr(list, 1, InStr(list, ",")-1)
+			y := SubStr(list, InStr(list, ",")+1)
+
+			; obtain colour of boost buff
+			pBMPxRed := Gdip_CreateBitmap(1,2), pBMPxBlue := Gdip_CreateBitmap(1,2)
+			pGRed := Gdip_GraphicsFromImage(pBMPxRed), pGBlue := Gdip_GraphicsFromImage(pBMPxBlue)
+			Gdip_GraphicsClear(pGRed, 0xffe46156), Gdip_GraphicsClear(pGBlue, 0xff56a4e4)
+			Gdip_DeleteGraphics(pGRed), Gdip_DeleteGraphics(pGBlue)
+			v := (Gdip_ImageSearch(frame, pBMPxRed, , x-30, 15, x-4, 34, 20, , , 2) = 2) ? "redboost"
+				: (Gdip_ImageSearch(frame, pBMPxBlue, , x-30, 15, x-4, 34, 20, , , 2) = 2) ? "blueboost"
+				: "whiteboost"
+			Gdip_DisposeImage(pBMPxRed), Gdip_DisposeImage(pBMPxBlue)
+
+			; find stack number
+			Loop 9
+			{
+				if Gdip_ImageSearch(frame, buff_characters[10-A_Index], , x-20, 15, x, 50)
+				{
+					buff_values[v][i] := (A_Index = 9) ? 10 : 10 - A_Index
+					break
+				}
+				if (A_Index = 9)
+					buff_values[v][i] := 1
+			}
+
+			x -= 2*y-53 ; take away width of buff square to prevent duplication
+		}
+		for v in ["redboost","blueboost","whiteboost"]
+			if !buff_values[v].Has(i)
+				buff_values[v][i] := 0
+
+		; 2 digit
+		for v in ["blessing","inspire"]
+		{
+			if (v = "blessing") && (Gdip_ImageSearch(frame, buff_bitmaps["pBMBlessingx100"], , , 20, , , 21, , 6)=1)
+			{
+				buff_values["blessing"][i] := "100"
+				continue
+			}
+			if (Gdip_ImageSearch(frame, buff_bitmaps["pBM" v], &list, , 20, , , (v = "blessing") ? 21 : 0, , (v = "blessing") ? 6 : 7) != 1)
+			{
+				buff_values[v][i] := 0
+				continue
+			}
+
+			x := SubStr(list, 1, InStr(list, ",")-1)
+
+			(digits := Map()).Default := ""
+
+			Loop 10
+			{
+				n := 10-A_Index
+				if ((n = 1) || (n = 3))
+					continue
+				Gdip_ImageSearch(frame, buff_characters[n], &list:="", ((v = "blessing") ? x+8 : x-20), 15, ((v = "blessing") ? x+36 : x), 50, 1, , 5, 5, , "`n")
+				Loop Parse list, "`n"
+					if (A_Index & 1)
+						digits[Integer(A_LoopField)] := n
+			}
+
+			for m,n in [1,3]
+			{
+				Gdip_ImageSearch(frame, buff_characters[n], &list:="", ((v = "blessing") ? x+8 : x-20), 15, ((v = "blessing") ? x+36 : x), 50, 1, , 5, 5, , "`n")
+				Loop Parse list, "`n"
+				{
+					if (A_Index & 1)
+					{
+						if (((n = 1) && (digits[A_LoopField - 5] = 4)) || ((n = 3) && (digits[A_LoopField - 1] = 8)))
+							continue
+						digits[Integer(A_LoopField)] := n
+					}
 				}
 			}
+
+			num := ""
+			for x,y in digits
+				num .= y
+
+			buff_values[v][i] := num ? Min(num, (v = "inspire" ? 50 : 100)) : 1
 		}
 
-		num := ""
-		for x,y in digits
-			num .= y
-
-		buff_values[v][i] := num ? Min(num, (v = "inspire" ? 50 : 100)) : 1
-	}
-
-	; scaled
-	for v in ["bloat","comforting","motivating","satisfying","refreshing","invigorating"]
-	{
-		if (Gdip_ImageSearch(pBMArea, buff_bitmaps["pBM" v], &list, , 30, , , , , 6) != 1)
+		; scaled
+		for v in ["bloat","comforting","motivating","satisfying","refreshing","invigorating"]
 		{
-			buff_values[v][i] := 0
-			continue
+			if (Gdip_ImageSearch(frame, buff_bitmaps["pBM" v], &list, , 30, , , , , 6) != 1)
+			{
+				buff_values[v][i] := 0
+				continue
+			}
+
+			x := SubStr(list, 1, InStr(list, ",")-1)
+
+			if (Gdip_ImageSearch(frame, buff_bitmaps["pBM" v], &list, x, 6, x+38, 44) != 1)
+			{
+				buff_values[v][i] := 0
+				continue
+			}
+
+			y := SubStr(list, InStr(list, ",")+1)
+
+			buff_values[v][i] := String(Round(Min((44 - y) / 38, 1) * ((v = "bloat") ? 5 : 100) + ((v = "bloat") ? 1 : 0), (v = "bloat") ? 2 : 0))
 		}
 
-		x := SubStr(list, 1, InStr(list, ",")-1)
-
-		if (Gdip_ImageSearch(pBMArea, buff_bitmaps["pBM" v], &list, x, 6, x+38, 44) != 1)
+		; tide
+		for v in ["tideblessing"]
 		{
-			buff_values[v][i] := 0
-			continue
+			if (Gdip_ImageSearch(frame, buff_bitmaps["pBM" v], &list, , 30, , , , , 6) != 1)
+				continue
+
+			x := SubStr(list, 1, InStr(list, ",")-1)
+
+			pBM := Gdip_CreateBitmap(36, 1), Gdip_SetPixel(pBM, 0, 0, 0xff91c2fd), Gdip_SetPixel(pBM, 35, 0, 0xff91c2fd)
+
+			s := Gdip_ImageSearch(frame, pBM, &list, x-16, 6, x+36, 44)
+			Gdip_DisposeImage(pBM)
+			if (s != 1)
+				continue
+
+			y := SubStr(list, InStr(list, ",")+1)
+			buff_values[v][i] := String(Round(1.01 + 0.19 * (44.3 - y) / 38, 2))
 		}
 
-		y := SubStr(list, InStr(list, ",")+1)
+		; form string
+		str := ""
+		for k,v in buff_values
+			str .= k ":" (v.Has(i) ? v[i] : 0) "`n"
 
-		buff_values[v][i] := String(Round(Min((44 - y) / 38, 1) * ((v = "bloat") ? 5 : 100) + ((v = "bloat") ? 1 : 0), (v = "bloat") ? 2 : 0))
+		; clean up and return
+	} finally {
+		frame.Close()
+		Gdip_DisposeImage(pBMArea)
 	}
-
-	; tide
-	for v in ["tideblessing"]
-	{
-		if (Gdip_ImageSearch(pBMArea, buff_bitmaps["pBM" v], &list, , 30, , , , , 6) != 1)
-			continue
-
-		x := SubStr(list, 1, InStr(list, ",")-1)
-
-		pBM := Gdip_CreateBitmap(36, 1), Gdip_SetPixel(pBM, 0, 0, 0xff91c2fd), Gdip_SetPixel(pBM, 35, 0, 0xff91c2fd)
-
-		s := Gdip_ImageSearch(pBMArea, pBM, &list, x-16, 6, x+36, 44)
-		Gdip_DisposeImage(pBM)
-		if (s != 1)
-			continue
-
-		y := SubStr(list, InStr(list, ",")+1)
-		buff_values[v][i] := String(Round(1.01 + 0.19 * (44.3 - y) / 38, 2))
-	}
-
-	; form string
-	str := ""
-	for k,v in buff_values
-		str .= k ":" (v.Has(i) ? v[i] : 0) "`n"
-
-	; clean up and return
-	Gdip_DisposeImage(pBMArea)
 	return str
 }
 
@@ -719,8 +730,8 @@ DetectHoney()
 		{
 			session_time := DateDiff(A_Now, start_time, "S")
 			session_total := current_honey - start_honey
-			try IniWrite FormatNumber(session_total), "settings\nm_config.ini", "Status", "SessionTotalHoney"
-			try IniWrite FormatNumber(session_total*3600/session_time), "settings\nm_config.ini", "Status", "HoneyAverage"
+			try MacroIniWrite FormatNumber(session_total), "settings\nm_config.ini", "Status", "SessionTotalHoney"
+			try MacroIniWrite FormatNumber(session_total*3600/session_time), "settings\nm_config.ini", "Status", "HoneyAverage"
 		}
 		return current_honey
 	}
@@ -1418,8 +1429,8 @@ SendHourlyReport()
 
 	Gdip_DeleteGraphics(G)
 
-	webhook := IniRead("settings\nm_config.ini", "Status", "webhook")
-	bottoken := IniRead("settings\nm_config.ini", "Status", "bottoken")
+	webhook := MacroIniRead("settings\nm_config.ini", "Status", "webhook")
+	bottoken := MacroIniRead("settings\nm_config.ini", "Status", "bottoken")
 	discordMode := IniRead("settings\nm_config.ini", "Status", "discordMode")
 	ReportChannelID := IniRead("settings\nm_config.ini", "Status", "ReportChannelID")
 	if (StrLen(ReportChannelID) < 17)
@@ -1829,13 +1840,8 @@ WaitForAsync(&Object)
 
 Send_WM_COPYDATA(StringToSend, TargetScriptTitle, wParam:=0)
 {
-	CopyDataStruct := Buffer(3*A_PtrSize)
-	SizeInBytes := (StrLen(StringToSend) + 1) * 2
-	NumPut("Ptr", SizeInBytes
-		, "Ptr", StrPtr(StringToSend)
-		, CopyDataStruct, A_PtrSize)
-	DetectHiddenWindows 1
-	try ret := SendMessage(0x004A, wParam, CopyDataStruct,, TargetScriptTitle)
-	DetectHiddenWindows 0
-	return IsSet(ret) ? ret : 0
+	previous := A_DetectHiddenWindows
+	DetectHiddenWindows true
+	try return MacroIpcText(0x100, StringToSend, TargetScriptTitle, wParam)
+	finally DetectHiddenWindows previous
 }

@@ -15,6 +15,8 @@ You should have received a copy of the license along with Natro Macro. If not, p
 #NoTrayIcon
 
 #Include "%A_ScriptDir%\..\lib"
+#Include "MacroConfig.ahk"
+#Include "MacroIpc.ahk"
 #Include "Gdip_All.ahk"
 #Include "DurationFromSeconds.ahk"
 #Include "nowUnix.ahk"
@@ -67,7 +69,7 @@ else
 
 pToken := Gdip_Startup()
 OnExit(ba_timersExit)
-OnMessage(0x5552, nm_setGlobalInt, 255)
+MacroIpc.On(0x5552, nm_setGlobalInt, 255)
 
 ;Blender/shrine images
 hBitmapsSBT := Map()
@@ -255,13 +257,13 @@ Loop {
 
 	if (Test <= BlenderAmount%LastBlenderRot% && Test >= 0) {
 		BlenderCount%LastBlenderRot% := Test
-		IniWrite Test, "settings\nm_config.ini", "Blender", "BlenderCount" LastBlenderRot
+		MacroIniWrite Test, "settings\nm_config.ini", "Blender", "BlenderCount" LastBlenderRot
 	}
 
 	if (BlenderItem%LastBlenderRot% != "None" && LastBlenderRot = BlenderRot)
-		IniWrite 0, "settings\nm_config.ini", "Blender", "BlenderCount" LastBlenderRot
+		MacroIniWrite 0, "settings\nm_config.ini", "Blender", "BlenderCount" LastBlenderRot
 	else if (BlenderItem%LastBlenderRot% = "None" || BlenderItem%LastBlenderRot% = "")
-		IniWrite 0, "settings\nm_config.ini", "Blender", "BlenderCount" LastBlenderRot
+		MacroIniWrite 0, "settings\nm_config.ini", "Blender", "BlenderCount" LastBlenderRot
 
 	Loop 3
 		TimersGui["BlenderTextAmount" A_Index].Text := "(" BlenderCount%A_index% "/" BlenderAmount%A_Index% ") [" ((BlenderIndex%A_Index% = "Infinite") ? "∞" : BlenderIndex%A_Index%) "]" ; Update BlenderCount
@@ -324,7 +326,7 @@ Loop {
 setTimerGuiTransparency(GuiCtrl?, *) {
 	global TimerGuiTransparency
 	if IsSet(GuiCtrl)
-		IniWrite TimerGuiTransparency := GuiCtrl.Value, "settings\nm_config.ini", "Planters", "TimerGuiTransparency"
+		MacroIniWrite TimerGuiTransparency := GuiCtrl.Value, "settings\nm_config.ini", "Planters", "TimerGuiTransparency"
 	WinSetTransparent 255 - floor(TimerGuiTransparency * 2.55), TimersGui
 }
 ba_resetPlanterTimer(GuiCtrl, *) {
@@ -471,14 +473,14 @@ ba_setBlenderAmount(GuiCtrl, *) {
 	if (BlenderItem%i% != "None") {
 		BlenderAmount%i% += (c = "Sub" && BlenderAmount%i% > 1) ? -1 : (c = "Add") ? 1 : 0
 		TimersGui["BlenderTextAmount" i].Text := "(" BlenderCount%i% "/" BlenderAmount%i% ") [" ((BlenderIndex%i% = "Infinite") ? "∞" : BlenderIndex%i%) "]"
-		IniWrite BlenderAmount%i%, "settings\nm_config.ini", "Blender", "BlenderAmount" i
+		MacroIniWrite BlenderAmount%i%, "settings\nm_config.ini", "Blender", "BlenderAmount" i
 		if WinExist("natro_macro ahk_class AutoHotkey")
-			PostMessage 0x5552, 232 + i, BlenderAmount%i% ; BlenderAmount
+			MacroPost 0x5552, 232 + i, BlenderAmount%i% ; BlenderAmount
 		If (LastBlenderRot = i) {
 			TimerInterval := BlenderAmount%LastBlenderRot% * 300
-			IniWrite TimerInterval, "settings\nm_config.ini", "Blender", "TimerInterval"
+			MacroIniWrite TimerInterval, "settings\nm_config.ini", "Blender", "TimerInterval"
 			if WinExist("natro_macro ahk_class AutoHotkey")
-				PostMessage 0x5552, 237, TimerInterval ; TimerInterval
+				MacroPost 0x5552, 237, TimerInterval ; TimerInterval
 		}
 	}
 }
@@ -486,10 +488,10 @@ ba_resetBlenderTimer(GuiCtrl, *) {
 	global BlenderItem1, BlenderItem2, BlenderItem3
 	i := SubStr(GuiCtrl.Name, -1)
 	if (BlenderItem%i% != "None") {
-		IniWrite 0, "settings\nm_config.ini", "Blender", "BlenderCount" i
+		MacroIniWrite 0, "settings\nm_config.ini", "Blender", "BlenderCount" i
 		Iniwrite 0, "settings\nm_config.ini", "Blender", "BlenderTime" i
-		IniWrite i, "settings\nm_config.ini", "Blender", "BlenderRot"
-		IniWrite 1, "settings\nm_config.ini", "Blender", "BlenderEnd"
+		MacroIniWrite i, "settings\nm_config.ini", "Blender", "BlenderRot"
+		MacroIniWrite 1, "settings\nm_config.ini", "Blender", "BlenderEnd"
 	}
 }
 ba_setBlenderData(GuiCtrl, *) {
@@ -500,17 +502,17 @@ ba_setBlenderData(GuiCtrl, *) {
 		ba_addBlenderData(i)
 	else {
 		SetImage(TimersGui["BlenderItem" i "Picture"].Hwnd, hBitmapsSB["None"])
-		IniWrite "None", "settings\nm_config.ini", "Blender", "BlenderItem" i
-		IniWrite 0, "settings\nm_config.ini", "Blender", "BlenderAmount" i
-		IniWrite 0, "settings\nm_config.ini", "Blender", "BlenderCount" i
-		IniWrite 1, "settings\nm_config.ini", "Blender", "BlenderIndex" i
-		IniWrite 0, "settings\nm_config.ini", "Blender", "BlenderTime" i
-		IniWrite i, "settings\nm_config.ini", "Blender", "BlenderRot"
+		MacroIniWrite "None", "settings\nm_config.ini", "Blender", "BlenderItem" i
+		MacroIniWrite 0, "settings\nm_config.ini", "Blender", "BlenderAmount" i
+		MacroIniWrite 0, "settings\nm_config.ini", "Blender", "BlenderCount" i
+		MacroIniWrite 1, "settings\nm_config.ini", "Blender", "BlenderIndex" i
+		MacroIniWrite 0, "settings\nm_config.ini", "Blender", "BlenderTime" i
+		MacroIniWrite i, "settings\nm_config.ini", "Blender", "BlenderRot"
 		if WinExist("natro_macro ahk_class AutoHotkey") {
-			PostMessage 0x5552, 232 + i, 0 ; BlenderAmount
-			PostMessage 0x5552, 238 + i, 0 ; BlenderTime
-			PostMessage 0x5553, 58 + i, 8 ; BlenderIndex
-			PostMessage 0x5553, 61 + i, 8 ; BlenderItem
+			MacroPost 0x5552, 232 + i, 0 ; BlenderAmount
+			MacroPost 0x5552, 238 + i, 0 ; BlenderTime
+			MacroPost 0x5553, 58 + i, 8 ; BlenderIndex
+			MacroPost 0x5553, 61 + i, 8 ; BlenderItem
 		}
 	}
 }
@@ -558,13 +560,13 @@ ba_AddBlenderItemButton(GuiCtrl, *) {
 ba_AddBlenderItem(GuiCtrl?, *) {
 	local values := AddGui.Submit()
 	AddGui.Destroy()
-	IniWrite values.BAddamount, "settings\nm_config.ini", "Blender", "BlenderAmount" BlenderaddIndex
-	IniWrite AddBlenderItem, "settings\nm_config.ini", "Blender", "BlenderItem" BlenderaddIndex
-	IniWrite values.BAddindexOption ? "Infinite" : values.BAddindex, "settings\nm_config.ini", "Blender", "BlenderIndex" BlenderaddIndex
+	MacroIniWrite values.BAddamount, "settings\nm_config.ini", "Blender", "BlenderAmount" BlenderaddIndex
+	MacroIniWrite AddBlenderItem, "settings\nm_config.ini", "Blender", "BlenderItem" BlenderaddIndex
+	MacroIniWrite values.BAddindexOption ? "Infinite" : values.BAddindex, "settings\nm_config.ini", "Blender", "BlenderIndex" BlenderaddIndex
 	if WinExist("natro_macro ahk_class AutoHotkey") {
-		PostMessage 0x5552, 232 + BlenderaddIndex, values.BAddamount ; BlenderAmount
-		PostMessage 0x5553, 58 + BlenderaddIndex, 8 ; BlenderIndex
-		PostMessage 0x5553, 61 + BlenderaddIndex, 8 ; BlenderItem
+		MacroPost 0x5552, 232 + BlenderaddIndex, values.BAddamount ; BlenderAmount
+		MacroPost 0x5553, 58 + BlenderaddIndex, 8 ; BlenderIndex
+		MacroPost 0x5553, 61 + BlenderaddIndex, 8 ; BlenderItem
 	}
 }
 
@@ -574,17 +576,17 @@ ba_setShrineAmount(GuiCtrl, *) {
 	if (ShrineItem%i% != "None") {
 		ShrineAmount%i% += (c = "Sub" && ShrineAmount%i% > 1) ? -1 : (c = "Add") ? 1 : 0
 		TimersGui["ShrineTextAmount" i].Text := "(" ShrineAmount%i% ") [" ((ShrineIndex%i% = "Infinite") ? "∞" : ShrineIndex%i%) "]"
-		IniWrite ShrineAmount%i%, "settings\nm_config.ini", "Shrine", "ShrineAmount" i
+		MacroIniWrite ShrineAmount%i%, "settings\nm_config.ini", "Shrine", "ShrineAmount" i
 		if WinExist("natro_macro ahk_class AutoHotkey")
-			PostMessage 0x5552, 230 + i, ShrineAmount%i% ; ShrineAmount
+			MacroPost 0x5552, 230 + i, ShrineAmount%i% ; ShrineAmount
 	}
 }
 ba_resetShrineTimer(GuiCtrl, *) {
 	global ShrineItem1, ShrineItem2
 	i := SubStr(GuiCtrl.Name, -1)
 	if (ShrineItem%i% != "None") {
-		IniWrite 0, "settings\nm_config.ini", "Shrine", "LastShrine"
-		IniWrite i, "settings\nm_config.ini", "Shrine", "ShrineRot"
+		MacroIniWrite 0, "settings\nm_config.ini", "Shrine", "LastShrine"
+		MacroIniWrite i, "settings\nm_config.ini", "Shrine", "ShrineRot"
 	}
 }
 ba_setShrineData(GuiCtrl, *) {
@@ -595,14 +597,14 @@ ba_setShrineData(GuiCtrl, *) {
 		ba_addShrineData(i)
 	else {
 		SetImage(TimersGui["ShrineItem" i "Picture"].Hwnd, hBitmapsSB["None"])
-		IniWrite "None", "settings\nm_config.ini", "Shrine", "ShrineItem" i
-		IniWrite 0, "settings\nm_config.ini", "Shrine", "ShrineAmount" i
-		IniWrite 1, "settings\nm_config.ini", "Shrine", "ShrineIndex" i
-		IniWrite 0, "settings\nm_config.ini", "Shrine", "LastShrine"
+		MacroIniWrite "None", "settings\nm_config.ini", "Shrine", "ShrineItem" i
+		MacroIniWrite 0, "settings\nm_config.ini", "Shrine", "ShrineAmount" i
+		MacroIniWrite 1, "settings\nm_config.ini", "Shrine", "ShrineIndex" i
+		MacroIniWrite 0, "settings\nm_config.ini", "Shrine", "LastShrine"
 		if WinExist("natro_macro ahk_class AutoHotkey") {
-			PostMessage 0x5552, 230 + i, 0 ; ShrineAmount
-			PostMessage 0x5553, 56 + i, 9 ; ShrineIndex
-			PostMessage 0x5553, 54 + i, 9 ; ShrineItem
+			MacroPost 0x5552, 230 + i, 0 ; ShrineAmount
+			MacroPost 0x5553, 56 + i, 9 ; ShrineIndex
+			MacroPost 0x5553, 54 + i, 9 ; ShrineItem
 		}
 	}
 }
@@ -650,13 +652,13 @@ ba_AddShrineItemButton(GuiCtrl, *) {
 ba_AddShrineItem(GuiCtrl?, *) {
 	local values := AddGui.Submit()
 	AddGui.Destroy()
-	IniWrite values.SAddamount, "settings\nm_config.ini", "Shrine", "ShrineAmount" ShrineaddIndex
-	IniWrite AddShrineItem, "settings\nm_config.ini", "Shrine", "ShrineItem" ShrineaddIndex
-	IniWrite values.SAddindexOption ? "Infinite" : values.SAddindex, "settings\nm_config.ini", "Shrine", "ShrineIndex" ShrineaddIndex
+	MacroIniWrite values.SAddamount, "settings\nm_config.ini", "Shrine", "ShrineAmount" ShrineaddIndex
+	MacroIniWrite AddShrineItem, "settings\nm_config.ini", "Shrine", "ShrineItem" ShrineaddIndex
+	MacroIniWrite values.SAddindexOption ? "Infinite" : values.SAddindex, "settings\nm_config.ini", "Shrine", "ShrineIndex" ShrineaddIndex
 	if WinExist("natro_macro ahk_class AutoHotkey") {
-		PostMessage 0x5552, 230 + ShrineaddIndex, values.SAddamount ; ShrineAmount
-		PostMessage 0x5553, 56 + ShrineaddIndex, 9 ; ShrineIndex
-		PostMessage 0x5553, 54 + ShrineaddIndex, 9 ; ShrineItem
+		MacroPost 0x5552, 230 + ShrineaddIndex, values.SAddamount ; ShrineAmount
+		MacroPost 0x5553, 56 + ShrineaddIndex, 9 ; ShrineIndex
+		MacroPost 0x5553, 54 + ShrineaddIndex, 9 ; ShrineItem
 	}
 }
 
@@ -677,10 +679,10 @@ UpdateStr(var, value)
 		, "PlanterHarvestFull3", 79)
 
 	try %var% := value
-	IniWrite value, "settings\nm_config.ini", "Planters", var
+	MacroIniWrite value, "settings\nm_config.ini", "Planters", var
 	DetectHiddenWindows 1
 	if WinExist("natro_macro ahk_class AutoHotkey")
-		PostMessage 0x5553, enum[var], 4
+		MacroPost 0x5553, enum[var], 4
 }
 
 UpdateInt(var, value)
@@ -723,10 +725,10 @@ UpdateInt(var, value)
 		, "PlanterManualCycle3", 311)
 
 	try %var% := value
-	IniWrite value, "settings\nm_config.ini", "Planters", var
+	MacroIniWrite value, "settings\nm_config.ini", "Planters", var
 	DetectHiddenWindows 1
 	if WinExist("natro_macro ahk_class AutoHotkey")
-		PostMessage 0x5552, enum[var], value
+		MacroPost 0x5552, enum[var], value
 }
 
 nm_setGlobalInt(wParam, lParam, *)
@@ -762,9 +764,9 @@ ba_saveTimerGui() {
 	DllCall("GetWindowPlacement", "UInt", TimersGui.Hwnd, "Ptr", wp)
 	x := NumGet(wp, 28, "Int"), y := NumGet(wp, 32, "Int")
 	if (x > 0)
-		IniWrite x, "settings\nm_config.ini", "Planters", "TimerX"
+		MacroIniWrite x, "settings\nm_config.ini", "Planters", "TimerX"
 	if (y > 0)
-		IniWrite y, "settings\nm_config.ini", "Planters", "TimerY"
+		MacroIniWrite y, "settings\nm_config.ini", "Planters", "TimerY"
 }
 
 ba_timersExit(*) {

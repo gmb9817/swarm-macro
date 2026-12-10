@@ -17,6 +17,8 @@ You should have received a copy of the license along with Natro Macro. If not, p
 #MaxThreads 255
 
 #Include "%A_ScriptDir%\..\lib"
+#Include "MacroConfig.ahk"
+#Include "MacroIpc.ahk"
 #Include "Gdip_All.ahk"
 #Include "Gdip_ImageSearch.ahk"
 #Include "Roblox.ahk"
@@ -58,11 +60,11 @@ DetectHiddenWindows 1
 
 ;OnMessages
 OnExit((*) => ProcessClose(DllCall("GetCurrentProcessId")))
-OnMessage(0x5552, nm_setGlobalInt, 255)
-OnMessage(0x5553, nm_setGlobalStr, 255)
-OnMessage(0x5554, nm_setGlobalNum, 255)
-OnMessage(0x5555, nm_setState, 255)
-OnMessage(0x5556, nm_sendHeartbeat)
+MacroIpc.On(0x5552, nm_setGlobalInt, 255)
+MacroIpc.On(0x5553, nm_setGlobalStr, 255)
+MacroIpc.On(0x5554, nm_setGlobalNum, 255)
+MacroIpc.On(0x5555, nm_setState, 255)
+MacroIpc.On(0x5556, nm_sendHeartbeat)
 
 loop {
 	hwnd := GetRobloxHWND(), GetRobloxClientPos(hwnd), offsetY := GetYOffset(hwnd)
@@ -82,7 +84,9 @@ nm_setGlobalNum(wParam, lParam, *){
 	global resetTime, StingerCheck, LastConvertBalloon, NightMemoryMatchCheck
 	static arr:=["resetTime", 0, 0, "StingerCheck", 0, "LastConvertBalloon", "NightMemoryMatchCheck", 0]
 
-	try var := arr[wParam], %var% := lParam
+	try if !arr.Has(wParam) || !arr[wParam]
+		return 0
+	var := arr[wParam], %var% := lParam
 	return 0
 }
 
@@ -102,7 +106,7 @@ nm_deathCheck(){
 			return
 		if (result = 1) {
 			if WinExist("natro_macro ahk_class AutoHotkey") {
-				PostMessage 0x5555, 1, 1
+				MacroPost 0x5555, 1, 1
 				Send_WM_COPYDATA("You Died", "natro_macro ahk_class AutoHotkey")
 			}
 			LastDeathDetected := nowUnix()
@@ -122,7 +126,7 @@ nm_guidCheck(){
 		if ((FieldGuidDetected = 0) && (state = 1)) {
 			FieldGuidDetected := 1
 			if WinExist("natro_macro ahk_class AutoHotkey") {
-				PostMessage 0x5555, 6, 1
+				MacroPost 0x5555, 6, 1
 				Send_WM_COPYDATA("Detected: Guiding Star Active", "natro_macro ahk_class AutoHotkey")
 			}
 			LastFieldGuidDetected := nowUnix()
@@ -134,7 +138,7 @@ nm_guidCheck(){
 			confirm:=0
 			FieldGuidDetected := 0
 			if WinExist("natro_macro ahk_class AutoHotkey") {
-				PostMessage 0x5555, 6, 0
+				MacroPost 0x5555, 6, 0
 			}
 		}
 	}
@@ -150,27 +154,27 @@ nm_popStarCheck(){
 		if (HasPopStar = 0){
 			HasPopStar := 1
 			if WinExist("natro_macro ahk_class AutoHotkey") {
-				PostMessage 0x5555, 7, 1
+				MacroPost 0x5555, 7, 1
 			}
 		}
 		if (HasPopStar && (PopStarActive = 1)){
 			PopStarActive := 0
 			if WinExist("natro_macro ahk_class AutoHotkey") {
-				PostMessage 0x5555, 8, 0
+				MacroPost 0x5555, 8, 0
 			}
 			if WinExist("StatMonitor.ahk ahk_class AutoHotkey") {
-				PostMessage 0x5556, 1, 0
+				MacroPost 0x5556, 1, 0
 			}
 		}
 	} else {
 		if (HasPopStar && (PopStarActive = 0) && (state = 1)){
 			PopStarActive := 1
 			if WinExist("natro_macro ahk_class AutoHotkey") {
-				PostMessage 0x5555, 8, 1
+				MacroPost 0x5555, 8, 1
 				;Send_WM_COPYDATA("Detected: Pop Star Active", "natro_macro ahk_class AutoHotkey")
 			}
 			if WinExist("StatMonitor.ahk ahk_class AutoHotkey") {
-				PostMessage 0x5556, 1, 1
+				MacroPost 0x5556, 1, 1
 			}
 		}
 	}
@@ -200,14 +204,14 @@ nm_CheckNight() {
 		if (nowUnix()-NightLastDetected > 300 || nowUnix()-NightLastDetected < 0) {
 			NightLastDetected := nowUnix()
 			if WinExist("natro_macro ahk_class AutoHotkey") {
-				PostMessage 0x5552, 368, night
+				MacroPost 0x5552, 368, night
 				Send_WM_COPYDATA("Detected: Night", "natro_macro ahk_class AutoHotkey")
 			}
 		}
 	}
 
 	if (WinExist("PlanterTimers.ahk ahk_class AutoHotkey") && (LastNightState != night))
-		PostMessage 0x5552, 367, night
+		MacroPost 0x5552, 367, night
 
 	; prevent excessive postmessages
 	LastNightState := night
@@ -339,7 +343,7 @@ nm_backpackPercent(){
 		}
 	}
 	if ((BackpackPercent != LastBackpackPercent) && WinExist("natro_macro ahk_class AutoHotkey")) {
-		PostMessage 0x5555, 4, BackpackPercent
+		MacroPost 0x5555, 4, BackpackPercent
 		LastBackpackPercent := BackpackPercent
 	}
 	Return BackpackPercent
@@ -361,12 +365,12 @@ nm_backpackPercentFilter(){
 	}
 	BackpackPercentFiltered:=Round(sum/PackFilterArray.Length)
 	if ((i=0) && WinExist("StatMonitor.ahk ahk_class AutoHotkey")) {
-		PostMessage 0x5557, BackpackPercentFiltered, 60 * A_Min + A_Sec
+		MacroPost 0x5557, BackpackPercentFiltered, 60 * A_Min + A_Sec
 	}
 	i:=Mod(i+1, 6)
 	if (BackpackPercentFiltered != LastBackpackPercentFiltered) {
 		if WinExist("natro_macro ahk_class AutoHotkey") {
-			PostMessage 0x5555, 5, BackpackPercentFiltered
+			MacroPost 0x5555, 5, BackpackPercentFiltered
 		}
 		LastBackpackPercentFiltered := BackpackPercentFiltered
 	}
@@ -431,7 +435,7 @@ nm_dailyReconnect(){
 		LastDailyReconnect := nowUnix()
 		if WinExist("natro_macro ahk_class AutoHotkey") {
 			Send_WM_COPYDATA("Closing: Roblox, Daily Reconnect", "natro_macro ahk_class AutoHotkey")
-			PostMessage 0x5557, 60
+			MacroPost 0x5557, 60
 		}
 	}
 }
@@ -451,7 +455,7 @@ nm_EmergencyBalloon(){
 nm_sendHeartbeat(*){
 	Critical
 	if WinExist("Heartbeat.ahk ahk_class AutoHotkey") {
-		PostMessage 0x5556, 2
+		MacroPost 0x5556, 2
 	}
 	return 0
 }
@@ -476,23 +480,17 @@ nm_setGlobalStr(wParam, lParam, *)
 	#Include "%A_ScriptDir%\..\lib\enum\EnumStr.ahk"
 	static sections := ["Boost","Collect","Gather","Planters","Quests","Settings","Status","Blender","Shrine"]
 
+	if !arr.Has(wParam) || !sections.Has(lParam)
+		return 0
 	local var := arr[wParam], section := sections[lParam]
-	try %var% := IniRead("settings\nm_config.ini", section, var)
+	try %var% := MacroIniRead("settings\nm_config.ini", section, var)
 	return 0
 }
 
 Send_WM_COPYDATA(StringToSend, TargetScriptTitle, wParam:=0)
 {
-    CopyDataStruct := Buffer(3*A_PtrSize)
-    SizeInBytes := (StrLen(StringToSend) + 1) * 2
-    NumPut("Ptr", SizeInBytes
-		, "Ptr", StrPtr(StringToSend)
-		, CopyDataStruct, A_PtrSize)
-
-	try
-		s := SendMessage(0x004A, wParam, CopyDataStruct,, TargetScriptTitle)
-	catch
-		return -1
-	else
-		return s
+	previous := A_DetectHiddenWindows
+	DetectHiddenWindows true
+	try return MacroIpcText(0x100, StringToSend, TargetScriptTitle, wParam)
+	finally DetectHiddenWindows previous
 }

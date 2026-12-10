@@ -59,23 +59,43 @@ DetectMovespeed(&s, &f, hasteCap:=0)
 	if (windowWidth = 0)
 		return (DllCall("QueryPerformanceCounter", "Int64*", &f := 0), 10000000) ; large number to break walk loop
 	
-	; get screen bitmap of buff area from client window
-	chdc := CreateCompatibleDC(), hbm := CreateDIBSection(windowWidth, 30, chdc), obm := SelectObject(chdc, hbm), hhdc := GetDC()
-	BitBlt(chdc, 0, 0, windowWidth, 30, hhdc, windowX, windowY+offsetY+48)
-	ReleaseDC(hhdc)
-	pBMArea := Gdip_CreateBitmapFromHBITMAP(hbm)
-	SelectObject(chdc, obm), DeleteObject(hbm), DeleteDC(hhdc), DeleteDC(chdc)
-	
-	; Reuse one locked frame across all speed-buff searches.
-	try {
-		if Gdip_LockBits(pBMArea, 0, 0, windowWidth, 30, &stride := 0, &scan := 0, &data := 0, 1)
-			v := GetBuffedMovespeed(0, 0, 0, 0, 0, 0, hasteCap)
-		else {
-			try v := ReadMovespeedPixels(scan, stride, windowWidth, 30, hasteCap)
-			finally Gdip_UnlockBits(pBMArea, &data)
-		}
-	} finally Gdip_DisposeImage(pBMArea)
+	static strip := 0
+	if !strip || strip.width != windowWidth
+		strip := MovespeedCaptureStrip(windowWidth)
+	dc := GetDC()
+	try copied := dc && BitBlt(strip.dc, 0, 0, strip.width, 30, dc, windowX, windowY+offsetY+48)
+	finally {
+		if dc
+			ReleaseDC(dc)
+	}
+	if copied {
+		DllCall("gdi32\GdiFlush")
+		v := ReadMovespeedPixels(strip.bits, strip.width*4, strip.width, 30, hasteCap)
+	} else
+		v := GetBuffedMovespeed(0, 0, 0, 0, 0, 0, hasteCap)
+
 	return (DllCall("QueryPerformanceCounter", "Int64*", &f := 0), v)
+}
+
+class MovespeedCaptureStrip {
+	__New(width) {
+		this.width := width
+		this.dc := CreateCompatibleDC()
+		this.bitmap := this.dc ? CreateDIBSection(width, -30, this.dc, 32, &bits := 0) : 0
+		this.bits := this.bitmap ? bits : 0
+		this.previous := this.bitmap ? SelectObject(this.dc, this.bitmap) : 0
+		if !this.previous
+			throw Error("Could not allocate movement HUD capture")
+	}
+
+	__Delete() {
+		if this.previous
+			SelectObject(this.dc, this.previous)
+		if this.bitmap
+			DeleteObject(this.bitmap)
+		if this.dc
+			DeleteDC(this.dc)
+	}
 }
 
 ReadMovespeedPixels(scan, stride, width, height, hasteCap)

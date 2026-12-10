@@ -1,4 +1,4 @@
-/*
+﻿/*
 Natro Macro (https://github.com/NatroTeam/NatroMacro)
 Copyright © Natro Team (https://github.com/NatroTeam)
 
@@ -23,6 +23,8 @@ You should have received a copy of the license along with Natro Macro. If not, p
 #SingleInstance Force
 
 #Include "%A_ScriptDir%\..\lib"
+#Include "MacroConfig.ahk"
+#Include "MacroIpc.ahk"
 #Include "Gdip_All.ahk"
 #Include "Gdip_ImageSearch.ahk"
 #Include "JSON.ahk"
@@ -31,11 +33,12 @@ You should have received a copy of the license along with Natro Macro. If not, p
 #Include "DurationFromSeconds.ahk"
 #Include "nowUnix.ahk"
 #Include "ErrorHandling.ahk"
-#Include "HashFile.ahk"
+#Include "TrustedMovement.ahk"
 
 #Warn VarUnset, Off
 
 SetWorkingDir A_ScriptDir "\.."
+MacroIpc.Start()
 CoordMode "Mouse", "Screen"
 CoordMode "Pixel", "Screen"
 SendMode "Event"
@@ -99,18 +102,18 @@ if !WinExist("Heartbeat.ahk ahk_class AutoHotkey")
 DetectHiddenWindows 0
 
 ; OnMessages
-OnMessage(0x004A, nm_WM_COPYDATA)
-OnMessage(0x5550, nm_ForceLabel, 255)
-OnMessage(0x5551, nm_setShiftLock, 255)
-OnMessage(0x5552, nm_setGlobalInt, 255)
-OnMessage(0x5553, nm_setGlobalStr, 255)
-OnMessage(0x5555, nm_backgroundEvent, 255)
-OnMessage(0x5556, nm_sendHeartbeat)
-OnMessage(0x5557, nm_ForceReconnect)
-OnMessage(0x5558, nm_AmuletPrompt)
-OnMessage(0x5559, nm_FindItem)
-OnMessage(0x5560, nm_copyDebugLog)
-OnMessage(0x5561, nm_RequestTokenReturn)
+MacroIpc.On(0x100, nm_WM_COPYDATA)
+MacroIpc.On(0x5550, nm_ForceLabel, 255)
+MacroIpc.On(0x5551, nm_setShiftLock, 255)
+MacroIpc.On(0x5552, nm_setGlobalInt, 255)
+MacroIpc.On(0x5553, nm_setGlobalStr, 255)
+MacroIpc.On(0x5555, nm_backgroundEvent, 255)
+MacroIpc.On(0x5556, nm_sendHeartbeat)
+MacroIpc.On(0x5557, nm_ForceReconnect)
+MacroIpc.On(0x5558, nm_AmuletPrompt)
+MacroIpc.On(0x5559, nm_FindItem)
+MacroIpc.On(0x5560, nm_copyDebugLog)
+MacroIpc.On(0x5561, nm_RequestTokenReturn)
 OnMessage(0x0020, nm_WM_SETCURSOR)
 
 ; set version identifier
@@ -174,139 +177,25 @@ SC_Slash  := "sc035" ; /
 nm_importPatterns()
 {
 	global patterns := Map()
-	patterns.CaseSense := 0
 	global patternlist := []
-
-	installedPatternHashes := []
-
-
-
-	if FileExist("settings\imported\patterns.ahk")
-		file := FileOpen("settings\imported\patterns.ahk", "r"), imported := file.Read(), file.Close()
-	else
-		imported := ""
-
-	if FileExist("settings\imported\patternHashes.ahk")
-		getHashes()
-	else
-		hashDefaults()
-
-	import := ""
-	Loop Files A_WorkingDir "\patterns\*.ahk"
-	{
-		bypassWarning := 0
-		file := FileOpen(A_LoopFilePath, "r"), pattern := file.Read(), file.Close()
-		if RegexMatch(pattern, "im)patterns\[")
-			MsgBox
-			(
-			"Pattern '" A_LoopFileName "' seems to be deprecated!
-			This means the pattern will NOT work!
-			Check for an updated version of the pattern
-			or ask the creator to update it"
-			), "Error", 0x40010 " T60"
-		if !InStr(imported, imported_pattern := '("' (pattern_name := StrReplace(A_LoopFileName, "." A_LoopFileExt)) '")`r`n' pattern '`r`n`r`n') 
-		{
-			patternhash := HashFile(A_LoopFilePath, 6)
-			for hash in installedPatternHashes {
-				if patternhash = hash {
-					bypassWarning := 1
-				}
-			}
-			if !bypassWarning {
-				MsgBox(
-					(
-						'IMPORTANT!! READ THIS WHOLE MESSAGE
-
-						Pattern files can execute any AutoHotkey code, including potentially malicious code.
-						You should only run patterns from sources you trust.
-
-						We provide a few sources for trusted pattern downloads, including:
-						
-						- Our discord server, in the #patterns channel
-						- https://github.com/NatroTeam/Paths-Patterns, a collection of verified patterns
-
-						We review every pattern or path submitted to these sources, so you can be sure that they are 100% safe.
-
-						HOWEVER, you should not download a pattern from a stranger telling you to test out their pattern.
-						If all else fails, just download it from the sources above.
-
-
-						IMPORTANT!! READ THIS WHOLE MESSAGE
-						'
-					), "Pattern Import Warning", 0x40030
-				)
-				if (MsgBox("Do you FULLY trust the pattern " pattern_name " and want to import it?", "Pattern Import Confirmation", 0x40004 " T60") != "Yes")
-					continue
-			}
-			script :=
-			(
-			'
-			#NoTrayIcon
-			#SingleInstance Off
-			#Warn All, StdOut
-
-			' nm_KeyVars() '
-
-			size:=1, reps:=1, facingcorner:=0
-			FieldName:=FieldPattern:=FieldPatternSize:=FieldReturnType:=FieldSprinklerLoc:=FieldRotateDirection:=""
-			FieldUntilPack:=FieldPatternReps:=FieldPatternShift:=FieldSprinklerDist:=FieldRotateTimes:=FieldDriftCheck:=FieldPatternInvertFB:=FieldPatternInvertLR:=FieldUntilMins:=0
-
-			Walk(param1, param2?) => ""
-			HyperSleep(param1) => ""
-			nm_Walk(param1, param2, param3?) => ""
-			Gdip_ImageSearch(*) => ""
-			Gdip_BitmapFromBase64(*) => ""
-			nm_CameraRotation(param1, param2) => ""
-
-			' pattern '
-
-			'
-			)
-
-			exec := ComObject("WScript.Shell").Exec('"' exe_path64 '" /script /Validate /ErrorStdOut *'), exec.StdIn.Write(script), exec.StdIn.Close()
-			if (stdout := exec.StdOut.ReadAll())
-			{
-				MsgBox
-				(
-				"Unable to import '" pattern_name "' pattern!
-				Click 'OK' to continue loading the macro without this pattern installed, otherwise fix the error and reload the macro.
-
-				The error found on loading is stated below:
-				" stdout
-				), "Unable to Import Pattern!", 0x40010 " T60"
-				continue
-			}
+	patterns.CaseSense := "Off"
+	for key in TrustedMovementFiles() {
+		if SubStr(key, 1, 9) != "patterns/"
+			continue
+		SplitPath(key, , , , &name)
+		try code := ReadTrustedMovement(key)
+		catch {
+			continue
 		}
-
-		import .= imported_pattern
-		patternlist.Push(pattern_name)
-		patterns[pattern_name] := pattern
+		patternlist.Push(name)
+		patterns[name] := code
 	}
-
-	if (import != imported)
-		file := FileOpen(A_WorkingDir "\settings\imported\patterns.ahk", "w-d"), file.Write(import), file.Close()
-	if FileExist(A_WorkingDir "\lib\TokenGather.ahk") && !patterns.Has("Token") {
+	if FileExist(A_WorkingDir "\lib\TokenGather.ahk") {
 		patterns["Token"] := "TokenGatherCycle()"
 		patternlist.Push("Token")
 	}
-
-
-	hashDefaults(){
-		hashes := []
-
-		output := FileOpen(A_WorkingDir "\settings\imported\patternHashes.ahk", "w-d")
-
-		loop files "patterns/*.ahk" {
-			fileHash := HashFile(A_LoopFileFullPath, 6)
-			hashes.push(fileHash)
-		}
-
-		output.Write(JSON.stringify(hashes))
-		output.Close()
-		installedPatternHashes := hashes
-	}
-	getHashes() => (installedPatternHashes := JSON.parse(FileRead("settings\imported\patternHashes.ahk")))
 }
+
 nm_importPatterns()
 
 ; import paths
@@ -335,7 +224,7 @@ nm_importPaths()
 		for v in list
 		{
 			try {
-				file := FileOpen(A_WorkingDir "\paths\" k "-" v ".ahk", "r"), paths[k][v] := file.Read(), file.Close()
+				paths[k][v] := ReadTrustedMovement("paths/" k "-" v ".ahk")
 				if regexMatch(paths[k][v], "im)paths\[")
 					MsgBox
 					(
@@ -916,20 +805,25 @@ nm_importConfig()
 
 	local inipath := A_WorkingDir "\settings\nm_config.ini"
 
-	if FileExist(inipath) ; update default values with new ones read from any existing .ini
-		nm_ReadIni(inipath)
-
-	local ini := ""
-	for k,v in config ; overwrite any existing .ini with updated one with all new keys and old values
-	{
-		ini .= "[" k "]`r`n"
-		for i in v
-			ini .= i "=" %i% "`r`n"
-		ini .= "`r`n"
+	local lock := MacroConfigLock(), temp := inipath "." DllCall("GetCurrentProcessId", "UInt") ".tmp", ini := "", file
+	try {
+		if FileExist(inipath)
+			nm_ReadIni(inipath)
+		for k,v in config {
+			ini .= "[" k "]`r`n"
+			for i in v
+				ini .= i "=" MacroConfigEncode(i, %i%) "`r`n"
+			ini .= "`r`n"
+		}
+		file := FileOpen(temp, "w-d", "UTF-16")
+		try file.Write(ini)
+		finally file.Close()
+		FileMove temp, inipath, 1
+	} finally {
+		if FileExist(temp)
+			try FileDelete temp
+		MacroConfigUnlock(lock)
 	}
-
-	local file := FileOpen(inipath, "w-d")
-	file.Write(ini), file.Close()
 }
 nm_importConfig()
 
@@ -948,8 +842,13 @@ nm_ReadIni(path)
 			continue
 
 			default:
-			if (p := InStr(A_LoopField, "="))
-				try k := SubStr(A_LoopField, 1, p-1), %k% := IsInteger(v := SubStr(A_LoopField, p+1)) ? Integer(v) : v
+			if (p := InStr(A_LoopField, "=")) {
+				k := SubStr(A_LoopField, 1, p-1)
+				try v := MacroConfigDecode(k, SubStr(A_LoopField, p+1))
+				catch
+					v := ""
+				try %k% := IsInteger(v) ? Integer(v) : v
+			}
 		}
 	}
 }
@@ -2141,11 +2040,11 @@ ActiveHotkeys:=[]
 Run
 (
 '"' exe_path64 '" /script "' A_WorkingDir '\submacros\Status.ahk" '
-'"' discordMode '" "' discordCheck '" "' webhook '" "' bottoken '" "' MainChannelCheck '" "' MainChannelID '" "' ReportChannelCheck '" "' ReportChannelID '" '
+'"' discordMode '" "' discordCheck '" "" "" "' MainChannelCheck '" "' MainChannelID '" "' ReportChannelCheck '" "' ReportChannelID '" '
 '"' WebhookEasterEgg '" "' ssCheck '" "' ssDebugging '" "' CriticalSSCheck '" "' AmuletSSCheck '" "' MachineSSCheck '" "' BalloonSSCheck '" "' ViciousSSCheck '" '
 '"' DeathSSCheck '" "' PlanterSSCheck '" "' HoneySSCheck '" "' criticalCheck '" "' discordUID '" "' CriticalErrorPingCheck '" "' DisconnectPingCheck '" "' GameFrozenPingCheck '" '
 '"' PhantomPingCheck '" "' UnexpectedDeathPingCheck '" "' EmergencyBalloonPingCheck '" "' commandPrefix '" "' NightAnnouncementCheck '" "' NightAnnouncementName '" '
-'"' NightAnnouncementPingID '" "' NightAnnouncementWebhook '" "' PrivServer '" "' DebugLogEnabled '" "' MonsterRespawnTime '" "' HoneyUpdateSSCheck '" "' discordUIDCommands '"'
+'"' NightAnnouncementPingID '" "" "" "' DebugLogEnabled '" "' MonsterRespawnTime '" "' HoneyUpdateSSCheck '" "' discordUIDCommands '"'
 )
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
@@ -2362,7 +2261,7 @@ nm_MsgBoxIncorrectRobloxSettings()
 		, (*) => (
 			IncSettingsGui["IncorrectSettingsCheckbox"].Value
 				? (MsgBox("You ticked the 'Do not show again' checkbox, which means you won't get any warning messages about incorrect Roblox settings anymore. Are you sure that you want to do this?", "Are you sure?", 0x1034) = "Yes"
-					? (IniWrite((IgnoreIncorrectRobloxSettings := 1), "settings\nm_config.ini", "Settings", "IgnoreIncorrectRobloxSettings"), IncSettingsGui.Destroy())
+					? (MacroIniWrite((IgnoreIncorrectRobloxSettings := 1), "settings\nm_config.ini", "Settings", "IgnoreIncorrectRobloxSettings"), IncSettingsGui.Destroy())
 					: "")
 				: (IncSettingsGui.Destroy(), IgnoreIncorrectRobloxSettings := 1) ; disable for this session
 		))
@@ -2400,9 +2299,11 @@ nm_AutoUpdateHandler(req)
 			}
 			; should only be here if latest is pre release + on stable channel
 		}
-		if !IsSet(latest_release)
+		if !IsSet(latest_release) && releases.Length
 			latest_release := releases[1] ; should never happen unless we publish 30+ betas
 
+		if !IsSet(latest_release)
+			return
 		LatestVer := Trim(latest_release["tag_name"], "v")
 		if (VerCompare(VersionID, LatestVer) < 0)
 		{
@@ -2430,7 +2331,7 @@ nm_AutoUpdateGUI(*)
 	UpdateGui := Gui("+AlwaysOnTop -MinimizeBox +Owner" MainGui.Hwnd, "Natro Macro Update")
 	UpdateGui.OnEvent("Close", GuiClose), UpdateGui.OnEvent("Escape", GuiClose)
 	UpdateGui.SetFont("s9 cDefault Norm", "Tahoma")
-	UpdateText := UpdateGui.Add("Text", "x20 w260 +Center +BackgroundTrans", "A newer version of Natro Macro was found!`nDo you want to update now?")
+	UpdateText := UpdateGui.Add("Text", "x20 w260 +Center +BackgroundTrans", "A newer version of Swarm Macro was found!`nDo you want to update now?")
 
 	posW := TextExtent("Natro Macro v" VersionID " ⮕ v" LatestVer, UpdateText)
 	UpdateGui.Add("Text", "x" 149-posW//2 " y40 +BackgroundTrans", "Natro Macro v" VersionID " ⮕ ")
@@ -2447,11 +2348,6 @@ nm_AutoUpdateGUI(*)
 	UpdateGui.Add("GroupBox", "x50 y+4 w200 h" (MajorUpdate ? 74 : 50), "Options")
 	UpdateGui.SetFont("Norm")
 	UpdateGui.Add("CheckBox", "xp+8 yp+16 Checked vCopySettings", "Copy Settings")
-	UpdateGui.Add("CheckBox", "xp+92 yp vCopyPatterns Checked" (!MajorUpdate) " Disabled" MajorUpdate, "Copy Patterns")
-	UpdateGui.Add("CheckBox", "xp-92 yp+16 vCopyPaths Checked" (!MajorUpdate) " Disabled" MajorUpdate, "Copy Paths")
-	UpdateGui.Add("CheckBox", "xp+92 yp vDeleteOld", "Delete v" VersionID)
-	if MajorUpdate
-		UpdateGui.Add("Button", "x60 y+5 w180 h18", "Why are some options disabled?").OnEvent("Click", nm_MajorUpdateHelp)
 
 	UpdateGui.SetFont("s9")
 	UpdateGui.Add("Button", "x8 y+12 w92 h26", "Never").OnEvent("Click", nm_NeverButton)
@@ -2498,59 +2394,28 @@ nm_NeverButton(*)
 	You can still update manually, or by clicking the red symbol in the bottom right corner of the GUI."
 	), "Disable Automatic Update", 0x1044 " Owner" UpdateGui.Hwnd) = "Yes")
 	{
-		IniWrite (IgnoreUpdateVersion := LatestVer), "settings\nm_config.ini", "Settings", "IgnoreUpdateVersion"
+		MacroIniWrite (IgnoreUpdateVersion := LatestVer), "settings\nm_config.ini", "Settings", "IgnoreUpdateVersion"
 		UpdateGui.Destroy(), UpdateGui := ""
 	}
 }
 nm_UpdateButton(*)
 {
-	global latest_release, VersionID, UpdateGui
-	url := latest_release["assets"][1]["browser_download_url"]
-	olddir := A_WorkingDir
-	CopySettings := UpdateGui["CopySettings"].Value
-	CopyPatterns := UpdateGui["CopyPatterns"].Value
-	CopyPaths := UpdateGui["CopyPaths"].Value
-	DeleteOld := UpdateGui["DeleteOld"].Value
-	changedpaths := ""
-	UpdateGui.Destroy(), UpdateGui := ""
-
-	if (CopyPaths = 1)
-	{
-		try
-		{
-			wr := ComObject("WinHttp.WinHttpRequest.5.1")
-			wr.Open("GET", "https://api.github.com/repos/NatroTeam/NatroMacro/tags?per_page=100", 1)
-			wr.SetRequestHeader("accept", "application/vnd.github+json")
-			wr.SetRequestHeader("X-GitHub-Api-Version", "2022-11-28")
-			wr.Send()
-			wr.WaitForResponse()
-			for k,v in (tags := JSON.parse(wr.ResponseText))
-				if ((VerCompare(Trim(v["name"], "v"), VersionID) <= 0) && (base := v["name"]))
-					break
-			if !base
-				throw
-
-			wr := ComObject("WinHttp.WinHttpRequest.5.1")
-			wr.Open("GET", "https://api.github.com/repos/NatroTeam/NatroMacro/compare/" base "..." latest_release["tag_name"] , 1)
-			wr.SetRequestHeader("accept", "application/vnd.github+json")
-			wr.SetRequestHeader("X-GitHub-Api-Version", "2022-11-28")
-			wr.Send()
-			wr.WaitForResponse()
-			for k,v in (files := JSON.parse(wr.ResponseText)["files"])
-				if (SubStr(v["filename"], 1, 6) = "paths/")
-					changedpaths .= '"' SubStr(v["filename"], 7) '" '
-			changedpaths := RTrim(changedpaths)
-		}
-		catch
-		{
-			MsgBox "Unable to fetch changed paths from GitHub!`nIf you still want to update, disable 'Copy Paths' (and copy them manually) or try again later.", "Error", 0x1010 " T30"
-			return
-		}
+	global latest_release, UpdateGui
+	for asset in latest_release["assets"] {
+		if !asset.Has("digest") || !RegExMatch(asset["digest"], "i)^sha256:([a-f0-9]{64})$", &digest)
+			continue
+		url := asset["browser_download_url"]
+		if !RegExMatch(url, "^https://github\.com/gmb9817/swarm-macro/releases/download/[a-zA-Z0-9_.-]+/[a-zA-Z0-9_.-]+\.zip$")
+			continue
+		installer := A_ScriptDir "\install-update.ps1"
+		copySettings := UpdateGui["CopySettings"].Value
+		Run 'powershell.exe -NoProfile -File "' installer '" -Source "' url '" -Sha256 "' digest[1]
+			. '" -CurrentInstall "' A_WorkingDir '" -CopySettings ' copySettings
+		return
 	}
-
-	Run '"' A_WorkingDir '\submacros\update.bat" "' url '" "' olddir '" "' CopySettings '" "' CopyPatterns '" "' CopyPaths '" "' DeleteOld '" "' changedpaths '"'
-	ExitApp
+	MsgBox "A Swarm Macro release ZIP with a verified SHA-256 digest is not available. The current installation was kept.", "Swarm Macro"
 }
+
 nm_MajorUpdateHelp(*)
 {
 	MsgBox "v" VersionID " to v" LatestVer " is a major version update.`n`n"
@@ -2604,7 +2469,7 @@ TabArr := ["Gather","Collect/Kill","Boost","Quests","Planters","Status","Setting
 (TabCtrl := MainGui.Add("Tab", "x0 y-1 w500 h240 -Wrap", TabArr)).OnEvent("Change", (*) => TabCtrl.Focus())
 SendMessage 0x1331, 0, 20, , TabCtrl ; set minimum tab width
 ; check for update
-try AsyncHttpRequest("GET", "https://api.github.com/repos/NatroTeam/NatroMacro/releases", nm_AutoUpdateHandler
+try AsyncHttpRequest("GET", "https://api.github.com/repos/gmb9817/swarm-macro/releases", nm_AutoUpdateHandler
 , Map("accept", "application/vnd.github+json", "X-GitHub-Api-Version", "2022-11-28"))
 ; open Timers
 if (TimersOpen = 1)
@@ -3605,9 +3470,9 @@ nm_saveGUIPos(){
 	DllCall("GetWindowPlacement", "UInt", MainGui.Hwnd, "Ptr", wp)
 	x := NumGet(wp, 28, "Int"), y := NumGet(wp, 32, "Int")
 	if (x > 0)
-		try IniWrite x, "settings\nm_config.ini", "Settings", "GuiX"
+		try MacroIniWrite x, "settings\nm_config.ini", "Settings", "GuiX"
 	if (y > 0)
-		try IniWrite y, "settings\nm_config.ini", "Settings", "GuiY"
+		try MacroIniWrite y, "settings\nm_config.ini", "Settings", "GuiY"
 }
 
 ;tab (un)lock
@@ -4403,7 +4268,7 @@ nm_saveConfig(GuiCtrl, *){
 		default: ; "CheckBox", "Edit", "UpDown", "Slider"
 		%GuiCtrl.Name% := GuiCtrl.Value
 	}
-	IniWrite %GuiCtrl.Name%, "settings\nm_config.ini", GuiCtrl.Section, GuiCtrl.Name
+	MacroIniWrite %GuiCtrl.Name%, "settings\nm_config.ini", GuiCtrl.Section, GuiCtrl.Name
 }
 
 ;link buttons
@@ -4460,7 +4325,7 @@ nm_currentFieldUp(*){
 		CurrentField:=FieldName2
 	}
 	MainGui["CurrentField"].Text := CurrentField
-	IniWrite CurrentFieldNum, "settings\nm_config.ini", "Gather", "CurrentFieldNum"
+	MacroIniWrite CurrentFieldNum, "settings\nm_config.ini", "Gather", "CurrentFieldNum"
 }
 nm_currentFieldDown(*){
 	global CurrentField, CurrentFieldNum
@@ -4485,7 +4350,7 @@ nm_currentFieldDown(*){
 		CurrentField:=FieldName1
 	}
 	MainGui["CurrentField"].Text := CurrentField
-	IniWrite CurrentFieldNum, "settings\nm_config.ini", "Gather", "CurrentFieldNum"
+	MacroIniWrite CurrentFieldNum, "settings\nm_config.ini", "Gather", "CurrentFieldNum"
 }
 
 ;error balloon tip (used to show info on incorrect inputs)
@@ -4561,10 +4426,10 @@ nm_FieldSelect1(GuiCtrl?, *){
 	if IsSet(GuiCtrl) {
 		FieldName1 := MainGui["FieldName1"].Text
 		nm_FieldDefaults(1)
-		IniWrite FieldName1, "settings\nm_config.ini", "Gather", "FieldName1"
+		MacroIniWrite FieldName1, "settings\nm_config.ini", "Gather", "FieldName1"
 	}
 	CurrentFieldNum:=1
-	IniWrite CurrentFieldNum, "settings\nm_config.ini", "Gather", "CurrentFieldNum"
+	MacroIniWrite CurrentFieldNum, "settings\nm_config.ini", "Gather", "CurrentFieldNum"
 	MainGui["CurrentField"].Text := FieldName1
 	CurrentField:=FieldName1
 	nm_WebhookEasterEgg()
@@ -4603,7 +4468,7 @@ nm_FieldSelect2(GuiCtrl?, *){
 	} else {
 		FieldName1 := MainGui["FieldName1"].Text
 		CurrentFieldNum:=1
-		IniWrite CurrentFieldNum, "settings\nm_config.ini", "Gather", "CurrentFieldNum"
+		MacroIniWrite CurrentFieldNum, "settings\nm_config.ini", "Gather", "CurrentFieldNum"
 		MainGui["CurrentField"].Text := FieldName1
 		CurrentField:=FieldName1
 		MainGui["FieldPattern2"].Enabled := 0
@@ -4636,7 +4501,7 @@ nm_FieldSelect2(GuiCtrl?, *){
 	}
 	if IsSet(GuiCtrl) {
 		nm_FieldDefaults(2)
-		IniWrite FieldName2, "settings\nm_config.ini", "Gather", "FieldName2"
+		MacroIniWrite FieldName2, "settings\nm_config.ini", "Gather", "FieldName2"
 	}
 	nm_WebhookEasterEgg()
 }
@@ -4672,7 +4537,7 @@ nm_FieldSelect3(GuiCtrl?, *){
 	} else {
 		FieldName1 := MainGui["FieldName1"].Text
 		CurrentFieldNum:=1
-		IniWrite CurrentFieldNum, "settings\nm_config.ini", "Gather", "CurrentFieldNum"
+		MacroIniWrite CurrentFieldNum, "settings\nm_config.ini", "Gather", "CurrentFieldNum"
 		MainGui["CurrentField"].Text := FieldName1
 		CurrentField:=FieldName1
 		MainGui["FieldPattern3"].Enabled := 0
@@ -4701,7 +4566,7 @@ nm_FieldSelect3(GuiCtrl?, *){
 	}
 	if IsSet(GuiCtrl) {
 		nm_FieldDefaults(3)
-		IniWrite FieldName3, "settings\nm_config.ini", "Gather", "FieldName3"
+		MacroIniWrite FieldName3, "settings\nm_config.ini", "Gather", "FieldName3"
 	}
 	nm_WebhookEasterEgg()
 }
@@ -4772,20 +4637,20 @@ nm_FieldDefaults(num){
 	MainGui["FieldRotateDirection" num].Text := FieldRotateDirection%num%
 	MainGui["FieldRotateTimes" num].Value := FieldRotateTimes%num%
 	MainGui["FieldDriftCheck" num].Value := FieldDriftCheck%num%
-	IniWrite FieldPattern%num%, "settings\nm_config.ini", "Gather", "FieldPattern" num
-	IniWrite FieldPatternSize%num%, "settings\nm_config.ini", "Gather", "FieldPatternSize" num
-	IniWrite FieldPatternReps%num%, "settings\nm_config.ini", "Gather", "FieldPatternReps" num
-	IniWrite FieldPatternShift%num%, "settings\nm_config.ini", "Gather", "FieldPatternShift" num
-	IniWrite FieldPatternInvertFB%num%, "settings\nm_config.ini", "Gather", "FieldPatternInvertFB" num
-	IniWrite FieldPatternInvertLR%num%, "settings\nm_config.ini", "Gather", "FieldPatternInvertLR" num
-	IniWrite FieldUntilMins%num%, "settings\nm_config.ini", "Gather", "FieldUntilMins" num
-	IniWrite FieldUntilPack%num%, "settings\nm_config.ini", "Gather", "FieldUntilPack" num
-	IniWrite FieldReturnType%num%, "settings\nm_config.ini", "Gather", "FieldReturnType" num
-	IniWrite FieldSprinklerLoc%num%, "settings\nm_config.ini", "Gather", "FieldSprinklerLoc" num
-	IniWrite FieldSprinklerDist%num%, "settings\nm_config.ini", "Gather", "FieldSprinklerDist" num
-	IniWrite FieldRotateDirection%num%, "settings\nm_config.ini", "Gather", "FieldRotateDirection" num
-	IniWrite FieldRotateTimes%num%, "settings\nm_config.ini", "Gather", "FieldRotateTimes" num
-	IniWrite FieldDriftCheck%num%, "settings\nm_config.ini", "Gather", "FieldDriftCheck" num
+	MacroIniWrite FieldPattern%num%, "settings\nm_config.ini", "Gather", "FieldPattern" num
+	MacroIniWrite FieldPatternSize%num%, "settings\nm_config.ini", "Gather", "FieldPatternSize" num
+	MacroIniWrite FieldPatternReps%num%, "settings\nm_config.ini", "Gather", "FieldPatternReps" num
+	MacroIniWrite FieldPatternShift%num%, "settings\nm_config.ini", "Gather", "FieldPatternShift" num
+	MacroIniWrite FieldPatternInvertFB%num%, "settings\nm_config.ini", "Gather", "FieldPatternInvertFB" num
+	MacroIniWrite FieldPatternInvertLR%num%, "settings\nm_config.ini", "Gather", "FieldPatternInvertLR" num
+	MacroIniWrite FieldUntilMins%num%, "settings\nm_config.ini", "Gather", "FieldUntilMins" num
+	MacroIniWrite FieldUntilPack%num%, "settings\nm_config.ini", "Gather", "FieldUntilPack" num
+	MacroIniWrite FieldReturnType%num%, "settings\nm_config.ini", "Gather", "FieldReturnType" num
+	MacroIniWrite FieldSprinklerLoc%num%, "settings\nm_config.ini", "Gather", "FieldSprinklerLoc" num
+	MacroIniWrite FieldSprinklerDist%num%, "settings\nm_config.ini", "Gather", "FieldSprinklerDist" num
+	MacroIniWrite FieldRotateDirection%num%, "settings\nm_config.ini", "Gather", "FieldRotateDirection" num
+	MacroIniWrite FieldRotateTimes%num%, "settings\nm_config.ini", "Gather", "FieldRotateTimes" num
+	MacroIniWrite FieldDriftCheck%num%, "settings\nm_config.ini", "Gather", "FieldDriftCheck" num
 	disableSave:=0
 }
 nm_FDCHelp(*){
@@ -4803,7 +4668,7 @@ nm_FieldPatternSize(GuiCtrl, *){
 	static arr := ["XS","S","M","L","XL"]
 	local k
 	MainGui[k := StrReplace(GuiCtrl.Name, "UpDown")].Text := %k% := arr[GuiCtrl.Value]
-	IniWrite %k%, "settings\nm_config.ini", "Gather", k
+	MacroIniWrite %k%, "settings\nm_config.ini", "Gather", k
 }
 nm_FieldRotateDirection(GuiCtrl, *){
 	global
@@ -4823,13 +4688,13 @@ nm_FieldRotateDirection(GuiCtrl, *){
 	i := (FieldRotateDirection%index% = "None") ? 1 : (FieldRotateDirection%index% = "Left") ? 2 : 3
 
 	MainGui["FieldRotateDirection" index].Text := FieldRotateDirection%index% := val[(GuiCtrl.Name = "FRD" index "Right") ? (Mod(i, l) + 1) : (Mod(l + i - 2, l) + 1)]
-	IniWrite FieldRotateDirection%index%, "settings\nm_config.ini", "Gather", "FieldRotateDirection" index
+	MacroIniWrite FieldRotateDirection%index%, "settings\nm_config.ini", "Gather", "FieldRotateDirection" index
 }
 nm_FieldUntilPack(GuiCtrl, *){
 	global
 	local k
 	MainGui[k := StrReplace(GuiCtrl.Name, "UpDown")].Text := %k% := GuiCtrl.Value * 5
-	IniWrite %k%, "settings\nm_config.ini", "Gather", k
+	MacroIniWrite %k%, "settings\nm_config.ini", "Gather", k
 }
 nm_FieldReturnType(GuiCtrl, *){
 	global
@@ -4849,7 +4714,7 @@ nm_FieldReturnType(GuiCtrl, *){
 	i := (FieldReturnType%index% = "Walk") ? 1 : 2
 
 	MainGui["FieldReturnType" index].Text := FieldReturnType%index% := val[(GuiCtrl.Name = "FRT" index "Right") ? (Mod(i, l) + 1) : (Mod(l + i - 2, l) + 1)]
-	IniWrite FieldReturnType%index%, "settings\nm_config.ini", "Gather", "FieldReturnType" index
+	MacroIniWrite FieldReturnType%index%, "settings\nm_config.ini", "Gather", "FieldReturnType" index
 }
 nm_FieldSprinklerLoc(GuiCtrl, *){
 	global
@@ -4889,7 +4754,7 @@ nm_FieldSprinklerLoc(GuiCtrl, *){
 	}
 
 	MainGui["FieldSprinklerLoc" index].Text := FieldSprinklerLoc%index% := val[(GuiCtrl.Name = "FSL" index "Right") ? (Mod(i, l) + 1) : (Mod(l + i - 2, l) + 1)]
-	IniWrite FieldSprinklerLoc%index%, "settings\nm_config.ini", "Gather", "FieldSprinklerLoc" index
+	MacroIniWrite FieldSprinklerLoc%index%, "settings\nm_config.ini", "Gather", "FieldSprinklerLoc" index
 }
 nm_SaveFieldDefault(GuiCtrl, *){
 	global
@@ -4915,7 +4780,7 @@ nm_SaveFieldDefault(GuiCtrl, *){
 			FieldDefault[FieldName%i%]["turns"]:=FieldRotateTimes%i%
 			FieldDefault[FieldName%i%]["drift"]:=FieldDriftCheck%i%
 			for k,v in FieldDefault[FieldName%i%]
-				IniWrite v, "settings\field_config.ini", FieldName%i%, k
+				MacroIniWrite v, "settings\field_config.ini", FieldName%i%, k
 		}
 	}
 }
@@ -4963,7 +4828,7 @@ nm_PasteGatherSettings(GuiCtrl, *){
 	if obj.Has("Name") {
 		if ObjHasValue(fieldnamelist, obj["Name"]) {
 			FieldName%i% := obj["Name"]
-			IniWrite obj["Name"], "settings\nm_config.ini", "Gather", "FieldName" i
+			MacroIniWrite obj["Name"], "settings\nm_config.ini", "Gather", "FieldName" i
 			MainGui["FieldName" i].Text := FieldName%i%
 		} else
 			MsgBox "The Field Name you tried to import is NOT valid!`nMake sure you copied the string correctly.`nSpecific: " obj["Name"], "WARNING!!", 0x1030 " T60"
@@ -4971,7 +4836,7 @@ nm_PasteGatherSettings(GuiCtrl, *){
 	if obj.Has("Pattern") {
 		if ObjHasValue(patternlist, obj["Pattern"]) {
 			FieldPattern%i% := obj["Pattern"]
-			IniWrite obj["Pattern"], "settings\nm_config.ini", "Gather", "FieldPattern" i
+			MacroIniWrite obj["Pattern"], "settings\nm_config.ini", "Gather", "FieldPattern" i
 			MainGui["FieldPattern" i].Text := FieldPattern%i%
 		} else
 			MsgBox "The Pattern you tried to import is NOT valid!`nMake sure you copied the string correctly and have the pattern installed.`nSpecific: " obj["Pattern"], "WARNING!!", 0x1030 " T60"
@@ -4980,7 +4845,7 @@ nm_PasteGatherSettings(GuiCtrl, *){
 		if obj.Has(k) {
 			if (obj[k] ~= v) {
 				Field%k%%i% := obj[k]
-				IniWrite obj[k], "settings\nm_config.ini", "Gather", "Field" k i
+				MacroIniWrite obj[k], "settings\nm_config.ini", "Gather", "Field" k i
 				ctrl := MainGui["Field" k i]
 				switch ctrl.Type, 0 {
 					case "DDL", "Text":
@@ -5005,7 +4870,7 @@ nm_WebhookEasterEgg(){
 			WebhookEasterEgg := 1
 		else
 			WebhookEasterEgg := 0
-		IniWrite WebhookEasterEgg, "settings\nm_config.ini", "Status", "WebhookEasterEgg"
+		MacroIniWrite WebhookEasterEgg, "settings\nm_config.ini", "Status", "WebhookEasterEgg"
 		PostSubmacroMessage("Status", 0x5552, 5, WebhookEasterEgg)
 	}
 }
@@ -5089,7 +4954,7 @@ nm_MondoAction(GuiCtrl?, *){
 	MainGui["MondoPointText"].Visible := (MondoAction = "Buff") || (MondoAction = "Kill")
 	MainGui["MondoSecs"].Visible := MainGui["MondoSecsText"].Visible := (MondoAction = "Buff")
 	MainGui["MondoLootText"].Visible := MainGui["MondoLootDirection"].Visible := MainGui["MLDLeft"].Visible := MainGui["MLDRight"].Visible := (MondoAction = "Kill")
-	IniWrite MondoAction, "settings\nm_config.ini", "Collect", "MondoAction"
+	MacroIniWrite MondoAction, "settings\nm_config.ini", "Collect", "MondoAction"
 }
 nm_MondoLootDirection(GuiCtrl, *){
 	global MondoLootDirection
@@ -5098,7 +4963,7 @@ nm_MondoLootDirection(GuiCtrl, *){
 	i := (MondoLootDirection = "Left") ? 1 : (MondoLootDirection = "Right") ? 2 : (MondoLootDirection = "Random") ? 3 : 4
 
 	MainGui["MondoLootDirection"].Text := MondoLootDirection := val[(GuiCtrl.Name = "MLDRight") ? (Mod(i, l) + 1) : (Mod(l + i - 2, l) + 1)]
-	IniWrite MondoLootDirection, "settings\nm_config.ini", "Collect", "MondoLootDirection"
+	MacroIniWrite MondoLootDirection, "settings\nm_config.ini", "Collect", "MondoLootDirection"
 }
 nm_AntPassAction(GuiCtrl, *){
 	global AntPassAction
@@ -5107,12 +4972,12 @@ nm_AntPassAction(GuiCtrl, *){
 	i := (AntPassAction = "Pass") ? 1 : 2
 
 	MainGui["AntPassAction"].Text := AntPassAction := val[(GuiCtrl.Name = "APARight") ? (Mod(i, l) + 1) : (Mod(l + i - 2, l) + 1)]
-	IniWrite AntPassAction, "settings\nm_config.ini", "Collect", "AntPassAction"
+	MacroIniWrite AntPassAction, "settings\nm_config.ini", "Collect", "AntPassAction"
 }
 nm_AntPassBuyCheck(*){
 	global
 	AntPassBuyCheck := MainGui["AntPassBuyCheck"].Value
-	IniWrite AntPassBuyCheck, "settings\nm_config.ini", "Collect", "AntPassBuyCheck"
+	MacroIniWrite AntPassBuyCheck, "settings\nm_config.ini", "Collect", "AntPassBuyCheck"
 	if AntPassBuyCheck
 		msgbox "
 		(
@@ -5157,10 +5022,10 @@ nm_setBlenderData(GuiCtrl, *){
 	} else {
 		BlenderItem%i% := "None", BlenderAmount%i% := 0, BlenderIndex%i% := 1, BlenderTime%i% := 0
 
-		IniWrite "None", "settings\nm_config.ini", "Blender", "BlenderItem" i
-		IniWrite 0, "settings\nm_config.ini", "Blender", "BlenderAmount" i
-		IniWrite 1, "settings\nm_config.ini", "Blender", "BlenderIndex" i
-		IniWrite 0, "settings\nm_config.ini", "Blender", "BlenderTime" i
+		MacroIniWrite "None", "settings\nm_config.ini", "Blender", "BlenderItem" i
+		MacroIniWrite 0, "settings\nm_config.ini", "Blender", "BlenderAmount" i
+		MacroIniWrite 1, "settings\nm_config.ini", "Blender", "BlenderIndex" i
+		MacroIniWrite 0, "settings\nm_config.ini", "Blender", "BlenderTime" i
 
 		MainGui["BlenderAdd" i].Text := ((BlenderItem%i% = "None" || BlenderItem%i% = "") ? "Add" : "Clear")
 		MainGui["BlenderData" i].Text := "(" BlenderAmount%i% ") [" ((BlenderIndex%i% = "Infinite") ? "∞" : BlenderIndex%i%) "]"
@@ -5191,9 +5056,9 @@ ba_AddBlenderItem(*){
 	BlenderIndexOption := MainGui["BlenderIndexOption"].Value
 	BlenderIndex := ((BlenderIndexOption) ? "Infinite" : BlenderIndex)
 
-	IniWrite (BlenderItem%BlenderaddIndex% := AddBlenderItem), "settings\nm_config.ini", "Blender", "BlenderItem" BlenderaddIndex
-	IniWrite (BlenderIndex%BlenderaddIndex% := BlenderIndex), "settings\nm_config.ini", "Blender", "BlenderIndex" BlenderaddIndex
-	IniWrite (BlenderAmount%BlenderaddIndex% := BlenderAmount), "settings\nm_config.ini", "Blender", "BlenderAmount" BlenderaddIndex
+	MacroIniWrite (BlenderItem%BlenderaddIndex% := AddBlenderItem), "settings\nm_config.ini", "Blender", "BlenderItem" BlenderaddIndex
+	MacroIniWrite (BlenderIndex%BlenderaddIndex% := BlenderIndex), "settings\nm_config.ini", "Blender", "BlenderIndex" BlenderaddIndex
+	MacroIniWrite (BlenderAmount%BlenderaddIndex% := BlenderAmount), "settings\nm_config.ini", "Blender", "BlenderAmount" BlenderaddIndex
 
 	MainGui["BlenderItem" BlenderaddIndex "Picture"].Value := hBitmapsSB[BlenderItem%BlenderaddIndex%] ? ("HBITMAP:*" hBitmapsSB[BlenderItem%BlenderaddIndex%]) : ""
 	MainGui["BlenderData" BlenderaddIndex].Text := "(" BlenderAmount%BlenderaddIndex% ") [" ((BlenderIndex%BlenderaddIndex% = "Infinite") ? "∞" : BlenderIndex%BlenderaddIndex%) "]"
@@ -5230,7 +5095,7 @@ BeesmasActiveFail(*){
 		if (input.Result != "OK")
 			return
 		if (input.Value > 0 && input.Value < 90){
-			IniWrite nowUnix()+Round(input.Value)*86400, "settings\nm_config.ini", "Settings", "EnableBeesmasTime" ; divied by seconds in a day (result is now unix in days)
+			MacroIniWrite nowUnix()+Round(input.Value)*86400, "settings\nm_config.ini", "Settings", "EnableBeesmasTime" ; divied by seconds in a day (result is now unix in days)
 			nm_EnableBeesmas(1)
 			return Msgbox("Success! Beesmas is manually enabled for " Round(input.Value) " days.", "Manual Beesmas Enable", "Iconi")
 		}
@@ -5264,7 +5129,7 @@ nm_EnableBeesmas(toggle){
 nm_NightMemoryMatchCheck(*){
 	global NightMemoryMatchCheck
 	PostSubmacroMessage("background", 0x5554, 7, NightMemoryMatchCheck := MainGui["NightMemoryMatchCheck"].Value)
-	IniWrite NightMemoryMatchCheck, "settings\nm_config.ini", "Collect", "NightMemoryMatchCheck"
+	MacroIniWrite NightMemoryMatchCheck, "settings\nm_config.ini", "Collect", "NightMemoryMatchCheck"
 	if (NightMemoryMatchCheck = 1)
 		MsgBox "The night memory match path is heavily affected by lag and haste! This is because there are no good anchor points to align to. It works best at standard movespeeds and without haste. If it doesn't work for you, we recommend disabling it.", "Night Memory Match", 0x1030 " Owner" MainGui.Hwnd
 }
@@ -5312,7 +5177,7 @@ nm_MemoryMatchOptions(*){
 			for ctrl in MatchIgnoreGui
 				if (ctrl.Type = "CheckBox")
 					ctrl.Value := (%item%MatchIgnore & MemoryMatchGames[ctrl.Name].bit > 0)
-		IniWrite %item%MatchIgnore, "settings\nm_config.ini", "Collect", item "MatchIgnore"
+		MacroIniWrite %item%MatchIgnore, "settings\nm_config.ini", "Collect", item "MatchIgnore"
 	}
 
 	MatchIgnoreButton(GuiCtrl, *) {
@@ -5336,7 +5201,7 @@ nm_MemoryMatchOptions(*){
 		MatchIgnoreGameCheck(GuiCtrl, *) {
 			bit := MemoryMatchGames[GuiCtrl.Name].bit, %item%MatchIgnore := (GuiCtrl.Value = 0) ? (%item%MatchIgnore & ~bit) : (%item%MatchIgnore | bit)
 			MMGui[item].Value := (%item%MatchIgnore = 0) ? 0 : (%item%MatchIgnore = MemoryMatch[item].games) ? 1 : -1
-			IniWrite %item%MatchIgnore, "settings\nm_config.ini", "Collect", item "MatchIgnore"
+			MacroIniWrite %item%MatchIgnore, "settings\nm_config.ini", "Collect", item "MatchIgnore"
 		}
 	}
 }
@@ -5349,7 +5214,7 @@ nm_BugrunCheck(*){
 
 	for ctrl in ctrlList {
 		MainGui[ctrl].Value := %ctrl% := MainGui["BugrunCheck"].Value
-		IniWrite %ctrl%, "settings\nm_config.ini", "Collect", ctrl
+		MacroIniWrite %ctrl%, "settings\nm_config.ini", "Collect", ctrl
 	}
 }
 nm_MonsterRespawnTime(GuiCtrl, *){
@@ -5366,7 +5231,7 @@ nm_MonsterRespawnTime(GuiCtrl, *){
 	else
 	{
 		MonsterRespawnTime := NewMonsterRespawnTime
-		IniWrite MonsterRespawnTime, "settings\nm_config.ini", "Collect", "MonsterRespawnTime"
+		MacroIniWrite MonsterRespawnTime, "settings\nm_config.ini", "Collect", "MonsterRespawnTime"
 	}
 }
 nm_MonsterRespawnTimeHelp(*){ ; monster respawn time information
@@ -5387,7 +5252,7 @@ nm_saveStingers(*){
 	global
 	static fields := ["Pepper","MountainTop","Rose","Cactus","Spider","Clover"]
 	local field
-	IniWrite (StingerCheck := MainGui["StingerCheck"].Value), "settings\nm_config.ini", "Collect", "StingerCheck"
+	MacroIniWrite (StingerCheck := MainGui["StingerCheck"].Value), "settings\nm_config.ini", "Collect", "StingerCheck"
 	for field in fields
 		MainGui["Stinger" field "Check"].Enabled := StingerCheck
 	MainGui["StingerDailyBonusCheck"].Enabled := StingerCheck
@@ -5417,11 +5282,11 @@ nm_BossConfigHelp(*){ ; monster respawn time information
 nm_saveAmulet(GuiCtrl, *){
 	global
 	MainGui[GuiCtrl.Name "Text"].Text := ((%GuiCtrl.Name% := GuiCtrl.Value) = 1) ? " Keep Old" : "Do Nothing"
-	IniWrite GuiCtrl.Value, "settings\nm_config.ini", "Collect", GuiCtrl.Name
+	MacroIniWrite GuiCtrl.Value, "settings\nm_config.ini", "Collect", GuiCtrl.Name
 }
 nm_CocoCrabCheck(*){
 	global
-	IniWrite (CocoCrabCheck := MainGui["CocoCrabCheck"].Value), "settings\nm_config.ini", "Collect", "CocoCrabCheck"
+	MacroIniWrite (CocoCrabCheck := MainGui["CocoCrabCheck"].Value), "settings\nm_config.ini", "Collect", "CocoCrabCheck"
 	if (CocoCrabCheck = 1)
 		MsgBox "Being able to kill Coco Crab with the macro depends heavily on your hive level, attack, number of bees, and server lag!", "Coconut Crab", 0x1030 " Owner" MainGui.Hwnd
 }
@@ -5442,7 +5307,7 @@ nm_setSnailHealth(GuiCtrl, *)
 		InputSnailHealth := Round(((inputHP || 0) / 30000000) * 100, 2)
 		MainGui["SnailHealthText"].Opt("+c" Format("0x{1:02x}{2:02x}{3:02x}", Round(Min(3*(100-InputSnailHealth), 150)), Round(Min(3*InputSnailHealth, 150)), 0) " +Redraw")
 		MainGui["SnailHealthText"].Text := InputSnailHealth "%"
-		IniWrite InputSnailHealth, "settings\nm_config.ini", "Collect", "InputSnailHealth"
+		MacroIniWrite InputSnailHealth, "settings\nm_config.ini", "Collect", "InputSnailHealth"
 	}
 }
 nm_setChickHealth(GuiCtrl, *)
@@ -5470,22 +5335,22 @@ nm_setChickHealth(GuiCtrl, *)
 	InputChickHealth := Round(Min(100, ((inputHP || 0) / (CommandoChickHealth.Has(ChickLevel) ? CommandoChickHealth[ChickLevel] : 10000000)) * 100), 2)
 	MainGui["ChickHealthText"].Opt("+c" Format("0x{1:02x}{2:02x}{3:02x}", Round(Min(3*(100-InputChickHealth), 150)), Round(Min(3*InputChickHealth, 150)), 0) " +Redraw")
 	MainGui["ChickHealthText"].Text := InputChickHealth "%"
-	IniWrite ChickLevel, "settings\nm_config.ini", "Collect", "ChickLevel"
-	IniWrite InputChickHealth, "settings\nm_config.ini", "Collect", "InputChickHealth"
+	MacroIniWrite ChickLevel, "settings\nm_config.ini", "Collect", "ChickLevel"
+	MacroIniWrite InputChickHealth, "settings\nm_config.ini", "Collect", "InputChickHealth"
 }
 nm_SnailTime(*){
 	global SnailTime
 	static arr := [5,10,15,"Kill"]
 	SnailTimeUpDown := MainGui["SnailTimeUpDown"].Value
 	MainGui["SnailTimeText"].Text := ((SnailTime := arr[SnailTimeUpDown]) = "Kill") ? SnailTime : SnailTime "m"
-	IniWrite SnailTime, "settings\nm_config.ini", "Collect", "SnailTime"
+	MacroIniWrite SnailTime, "settings\nm_config.ini", "Collect", "SnailTime"
 }
 nm_ChickTime(*){
 	global ChickTime
 	static arr := [5,10,15,"Kill"]
 	ChickTimeUpDown := MainGui["ChickTimeUpDown"].Value
 	MainGui["ChickTimeText"].Text := ((ChickTime := arr[ChickTimeUpDown]) = "Kill") ? ChickTime : ChickTime "m"
-	IniWrite ChickTime, "settings\nm_config.ini", "Collect", "ChickTime"
+	MacroIniWrite ChickTime, "settings\nm_config.ini", "Collect", "ChickTime"
 }
 
 ; BOOST TAB
@@ -5535,7 +5400,7 @@ nm_FieldBooster(GuiCtrl?, *){
 			if (FieldBooster%n% = FieldBooster%A_Index%) {
 				MainGui["FieldBooster" n].Text := FieldBooster%n% := "None"
 				if IsSet(GuiCtrl)
-					IniWrite FieldBooster%n%, "settings\nm_config.ini", "Boost", "FieldBooster" n
+					MacroIniWrite FieldBooster%n%, "settings\nm_config.ini", "Boost", "FieldBooster" n
 			}
 		}
 		if (FieldBooster%n% = "None") {
@@ -5546,7 +5411,7 @@ nm_FieldBooster(GuiCtrl?, *){
 				if (FieldBooster%j% != "None") {
 					MainGui["FieldBooster" j].Text := FieldBooster%j% := "None"
 					if IsSet(GuiCtrl)
-						IniWrite FieldBooster%j%, "settings\nm_config.ini", "Boost", "FieldBooster" j
+						MacroIniWrite FieldBooster%j%, "settings\nm_config.ini", "Boost", "FieldBooster" j
 				}
 			}
 			break
@@ -5558,12 +5423,12 @@ nm_FieldBooster(GuiCtrl?, *){
 	}
 
 	if IsSet(GuiCtrl)
-		IniWrite FieldBooster%index%, "settings\nm_config.ini", "Boost", "FieldBooster" index
+		MacroIniWrite FieldBooster%index%, "settings\nm_config.ini", "Boost", "FieldBooster" index
 }
 nm_FieldBoosterMins(*){
 	global FieldBoosterMins
 	MainGui["FieldBoosterMins"].Text := FieldBoosterMins := MainGui["FieldBoosterMinsUpDown"].Value * 5
-	IniWrite FieldBoosterMins, "settings\nm_config.ini", "Boost", "FieldBoosterMins"
+	MacroIniWrite FieldBoosterMins, "settings\nm_config.ini", "Boost", "FieldBoosterMins"
 }
 nm_HotbarWhile(GuiCtrl?, *){
 	global HotbarWhile2, HotbarWhile3, HotbarWhile4, HotbarWhile5, HotbarWhile6, HotbarWhile7
@@ -5654,7 +5519,7 @@ nm_HotbarWhile(GuiCtrl?, *){
 				MainGui["HotbarTime" i].Visible := 1
 				MainGui["HBTimeText" i].Visible := 1
 			}
-			IniWrite HotbarWhile%i%, "settings\nm_config.ini", "Boost", "HotbarWhile" i
+			MacroIniWrite HotbarWhile%i%, "settings\nm_config.ini", "Boost", "HotbarWhile" i
 		}
 	}
 }
@@ -5663,7 +5528,7 @@ nm_HotbarTimeUpDown(GuiCtrl, *){
 	local i := SubStr(GuiCtrl.Name, -1)
 	HotbarTime%i% := MainGui["HotbarTime" i].Value
 	MainGui["HBTimeText" i].Text := hmsFromSeconds(HotbarTime%i%)
-	IniWrite HotbarTime%i%, "settings\nm_config.ini", "Boost", "HotbarTime" i
+	MacroIniWrite HotbarTime%i%, "settings\nm_config.ini", "Boost", "HotbarTime" i
 }
 nm_HotbarEditTime(GuiCtrl, *){
 	global HotbarTime2, HotbarTime3, HotbarTime4, HotbarTime5, HotbarTime6, HotbarTime7
@@ -5674,7 +5539,7 @@ nm_HotbarEditTime(GuiCtrl, *){
 	{
 		MainGui["HotbarTime" i].Value := HotbarTime%i% := time
 		MainGui["HBTimeText" i].Text := hmsFromSeconds(HotbarTime%i%)
-		IniWrite HotbarTime%i%, "settings\nm_config.ini", "Boost", "HotbarTime" i
+		MacroIniWrite HotbarTime%i%, "settings\nm_config.ini", "Boost", "HotbarTime" i
 	}
 	else if (time != "")
 		MsgBox "You must enter a valid number of seconds between 1 and 99999!", "Hotbar Slot Time", 0x40030 " T20"
@@ -5683,7 +5548,7 @@ nm_hotbarMaxUpDown(GuiCtrl, *){
 	global
 	local i := SubStr(GuiCtrl.Name, -1)
 	MainGui["HBConditionText" i].Text := "Until: " GuiCtrl.Value "%"
-	IniWrite (HotbarMax%i% := GuiCtrl.Value), "settings\nm_config.ini", "Boost", "HotbarMax" i
+	MacroIniWrite (HotbarMax%i% := GuiCtrl.Value), "settings\nm_config.ini", "Boost", "HotbarMax" i
 }
 nm_ShrineIndexOption(*) {
 	global ShrineIndexOption, ShrineIndex
@@ -5720,9 +5585,9 @@ ba_setShrineData(GuiCtrl, *){
 	} else {
 		ShrineItem%i% := "None", ShrineAmount%i% := 0, ShrineIndex%i% := 1
 
-		IniWrite "None", "settings\nm_config.ini", "Shrine", "ShrineItem" i
-		IniWrite 0, "settings\nm_config.ini", "Shrine", "ShrineAmount" i
-		IniWrite 1, "settings\nm_config.ini", "Shrine", "ShrineIndex" i
+		MacroIniWrite "None", "settings\nm_config.ini", "Shrine", "ShrineItem" i
+		MacroIniWrite 0, "settings\nm_config.ini", "Shrine", "ShrineAmount" i
+		MacroIniWrite 1, "settings\nm_config.ini", "Shrine", "ShrineIndex" i
 
 		MainGui["ShrineAdd" i].Text := ((ShrineItem%i% = "None" || ShrineItem%i% = "") ? "Add" : "Clear")
 		MainGui["ShrineData" i].Text := "(" ShrineAmount%i% ") [" ((ShrineIndex%i% = "Infinite") ? "∞" : ShrineIndex%i%) "]"
@@ -5754,9 +5619,9 @@ ba_AddShrineItem(*){
 	ShrineIndexOption := MainGui["ShrineIndexOption"].Value
 	ShrineIndex := ((ShrineIndexOption) ? "Infinite" : ShrineIndex)
 
-	IniWrite (ShrineItem%ShrineaddIndex% := AddShrineItem), "settings\nm_config.ini", "Shrine", "ShrineItem" ShrineaddIndex
-	IniWrite (ShrineIndex%ShrineaddIndex% := ShrineIndex), "settings\nm_config.ini", "Shrine", "ShrineIndex" ShrineaddIndex
-	IniWrite (ShrineAmount%ShrineaddIndex% := ShrineAmount), "settings\nm_config.ini", "Shrine", "ShrineAmount" ShrineaddIndex
+	MacroIniWrite (ShrineItem%ShrineaddIndex% := AddShrineItem), "settings\nm_config.ini", "Shrine", "ShrineItem" ShrineaddIndex
+	MacroIniWrite (ShrineIndex%ShrineaddIndex% := ShrineIndex), "settings\nm_config.ini", "Shrine", "ShrineIndex" ShrineaddIndex
+	MacroIniWrite (ShrineAmount%ShrineaddIndex% := ShrineAmount), "settings\nm_config.ini", "Shrine", "ShrineAmount" ShrineaddIndex
 
 	MainGui["ShrineItem" ShrineaddIndex "Picture"].Value := hBitmapsSB[ShrineItem%ShrineaddIndex%] ? ("HBITMAP:*" hBitmapsSB[ShrineItem%ShrineaddIndex%]) : ""
 	MainGui["ShrineData" ShrineaddIndex].Text := "(" ShrineAmount%ShrineaddIndex% ") [" ((ShrineIndex%ShrineaddIndex% = "Infinite") ? "∞" : ShrineIndex%ShrineaddIndex%) "]"
@@ -5789,7 +5654,7 @@ nm_StickerStackCheck(*){
 		MainGui["StickerStackCub"].Enabled := c
 		MainGui["StickerStackVoucher"].Enabled := c
 	}
-	IniWrite StickerStackCheck, "settings\nm_config.ini", "Boost", "StickerStackCheck"
+	MacroIniWrite StickerStackCheck, "settings\nm_config.ini", "Boost", "StickerStackCheck"
 }
 nm_StickerStackItem(GuiCtrl, *){
 	global StickerStackItem
@@ -5807,7 +5672,7 @@ nm_StickerStackItem(GuiCtrl, *){
 
 	MainGui["StickerStackItem"].Text := StickerStackItem := val[(GuiCtrl.Name = "SSIRight") ? (Mod(i, l) + 1) : (Mod(l + i - 2, l) + 1)]
 	MainGui["StickerStackHive"].Enabled := MainGui["StickerStackCub"].Enabled := MainGui["StickerStackVoucher"].Enabled := (InStr(StickerStackItem, "Sticker") > 0)
-	IniWrite StickerStackItem, "settings\nm_config.ini", "Boost", "StickerStackItem"
+	MacroIniWrite StickerStackItem, "settings\nm_config.ini", "Boost", "StickerStackItem"
 }
 nm_StickerStackMode(GuiCtrl?, *){
 	global StickerStackMode
@@ -5823,13 +5688,13 @@ nm_StickerStackMode(GuiCtrl?, *){
 		MainGui["StickerStackTimer"].Visible := 1
 	}
 
-	IniWrite StickerStackMode, "settings\nm_config.ini", "Boost", "StickerStackMode"
+	MacroIniWrite StickerStackMode, "settings\nm_config.ini", "Boost", "StickerStackMode"
 }
 nm_StickerStackTimer(*){
 	global StickerStackTimer
 	StickerStackTimer := MainGui["StickerStackTimer"].Value
 	MainGui["StickerStackModeText"].Opt("-Redraw"), MainGui["StickerStackModeText"].Text := hmsFromSeconds(StickerStackTimer), MainGui["StickerStackModeText"].Opt("+Redraw")
-	IniWrite StickerStackTimer, "settings\nm_config.ini", "Boost", "StickerStackTimer"
+	MacroIniWrite StickerStackTimer, "settings\nm_config.ini", "Boost", "StickerStackTimer"
 }
 nm_StickerStackModeText(*){
 	global StickerStackMode, StickerStackTimer
@@ -5839,7 +5704,7 @@ nm_StickerStackModeText(*){
 			if ((time >= 900) && (time <= 86400)) {
 				MainGui["StickerStackTimer"].Value := StickerStackTimer := time
 				MainGui["StickerStackModeText"].Text := hmsFromSeconds(StickerStackTimer)
-				IniWrite StickerStackTimer, "settings\nm_config.ini", "Boost", "StickerStackTimer"
+				MacroIniWrite StickerStackTimer, "settings\nm_config.ini", "Boost", "StickerStackTimer"
 			} else {
 				msgbox "You must enter an integer between 900 and 86400!", "Sticker Stack Timer", 0x40030 " T20"
 			}
@@ -5856,7 +5721,7 @@ nm_StickerStackSkins(GuiCtrl, *){
 		if (msgbox("You have enabled the use of " StrReplace(GuiCtrl.Name, "StickerStack") . (GuiCtrl.Name != "StickerStackVoucher" ? " Skins":"s") " on the Sticker Stack!`nAre you sure you want to enable this?", "WARNING!!", 0x40034 " T60") = "Yes")
 			%GuiCtrl.Name% := GuiCtrl.Value := 1
 	}
-	IniWrite GuiCtrl.Value, "settings\nm_config.ini", "Boost", GuiCtrl.Name
+	MacroIniWrite GuiCtrl.Value, "settings\nm_config.ini", "Boost", GuiCtrl.Name
 }
 nm_StickerStackItemHelp(*){
 	msgbox "
@@ -5899,7 +5764,7 @@ nm_StickerPrinterCheck(*){
 	global
 	StickerPrinterCheck := MainGui["StickerPrinterCheck"].Value
 	MainGui["SPELeft"].Enabled := MainGui["SPERight"].Enabled := (StickerPrinterCheck = 1)
-	IniWrite StickerPrinterCheck, "settings\nm_config.ini", "Collect", "StickerPrinterCheck"
+	MacroIniWrite StickerPrinterCheck, "settings\nm_config.ini", "Collect", "StickerPrinterCheck"
 }
 nm_StickerPrinterEgg(GuiCtrl, *){
 	global StickerPrinterEgg
@@ -5920,15 +5785,15 @@ nm_StickerPrinterEgg(GuiCtrl, *){
 	}
 
 	MainGui["StickerPrinterEgg"].Text := StickerPrinterEgg := val[(GuiCtrl.Name = "SPERight") ? (Mod(i, l) + 1) : (Mod(l + i - 2, l) + 1)]
-	IniWrite StickerPrinterEgg, "settings\nm_config.ini", "Collect", "StickerPrinterEgg"
+	MacroIniWrite StickerPrinterEgg, "settings\nm_config.ini", "Collect", "StickerPrinterEgg"
 }
 nm_BoostChaserCheck(*){
 	global BoostChaserCheck, AutoFieldBoostActive
-	IniWrite (BoostChaserCheck := MainGui["BoostChaserCheck"].Value), "settings\nm_config.ini", "Boost", "BoostChaserCheck"
+	MacroIniWrite (BoostChaserCheck := MainGui["BoostChaserCheck"].Value), "settings\nm_config.ini", "Boost", "BoostChaserCheck"
 	;disable AutoFieldBoost (mutually exclusive features)
 	if (BoostChaserCheck = 1) {
 		(IsSet(AFBGui) && IsObject(AFBGui)) && (AFBGui["AutoFieldBoostActive"].Value := AutoFieldBoostActive := 0)
-		IniWrite 0, "settings\nm_config.ini", "Boost", "AutoFieldBoostActive"
+		MacroIniWrite 0, "settings\nm_config.ini", "Boost", "AutoFieldBoostActive"
 		MainGui["AutoFieldBoostButton"].Text := "Auto Field Boost`n[OFF]"
 	}
 }
@@ -5977,10 +5842,10 @@ nm_BoostedFieldSelectButton(*){
 nm_coconutBoosterCheck(*){
 	global CoconutBoosterCheck, CoconutDisCheck, BoostChaserCheck
 	BoostedFieldSelectGui.Opt("+OwnDialogs")
-	IniWrite (CoconutBoosterCheck := BoostedFieldSelectGui["CoconutBoosterCheck"].Value), "settings\nm_config.ini", "Boost", "CoconutBoosterCheck"
+	MacroIniWrite (CoconutBoosterCheck := BoostedFieldSelectGui["CoconutBoosterCheck"].Value), "settings\nm_config.ini", "Boost", "CoconutBoosterCheck"
 	if(BoostChaserCheck && CoconutBoosterCheck) {
 		MainGui["CoconutDisCheck"].Value := CoconutDisCheck := 1
-		IniWrite 1, "settings\nm_config.ini", "Collect", "CoconutDisCheck"
+		MacroIniWrite 1, "settings\nm_config.ini", "Collect", "CoconutDisCheck"
 		msgbox "Coconut Dispenser collection has been automatically enabled in the Collect Tab. This will allow the macro to boost and gather in coconut field every four hours.", "Coconut Dispenser Enabled!"
 	}
 }
@@ -6160,11 +6025,11 @@ nm_AFBHoursLimitEnableHelpButton(*){
 }
 nm_resetUsedDice(*){
 	global AFBdiceUsed:=0
-	IniWrite AFBdiceUsed, "settings\nm_config.ini", "Boost", "AFBdiceUsed"
+	MacroIniWrite AFBdiceUsed, "settings\nm_config.ini", "Boost", "AFBdiceUsed"
 }
 nm_resetUsedGlitter(*){
 	global AFBglitterUsed:=0
-	IniWrite 0, "settings\nm_config.ini", "Boost", "AFBglitterUsed"
+	MacroIniWrite 0, "settings\nm_config.ini", "Boost", "AFBglitterUsed"
 }
 nm_autoFieldBoostCheck(*){
 	global
@@ -6179,16 +6044,16 @@ nm_autoFieldBoostCheck(*){
 		)", "WARNING!!", 1) = "Ok")
 		{
 			AFBGui["AutoFieldBoostActive"].Value := AutoFieldBoostActive := 1
-			IniWrite AFBdiceUsed:=0, "settings\nm_config.ini", "Boost", "AFBdiceUsed"
-			IniWrite AFBglitterUsed:=0, "settings\nm_config.ini", "Boost", "AFBglitterUsed"
+			MacroIniWrite AFBdiceUsed:=0, "settings\nm_config.ini", "Boost", "AFBdiceUsed"
+			MacroIniWrite AFBglitterUsed:=0, "settings\nm_config.ini", "Boost", "AFBglitterUsed"
 			MainGui["BoostChaserCheck"].Value := BoostChaserCheck := 0
-			IniWrite 0, "settings\nm_config.ini", "Boost", "BoostChaserCheck"
+			MacroIniWrite 0, "settings\nm_config.ini", "Boost", "BoostChaserCheck"
 		} else {
 			AFBGui["AutoFieldBoostActive"].Value := AutoFieldBoostActive := 0
 			MainGui["AutoFieldBoostButton"].Text := "Auto Field Boost`n[OFF]"
 		}
 	}
-	IniWrite AutoFieldBoostActive, "settings\nm_config.ini", "Boost", "AutoFieldBoostActive"
+	MacroIniWrite AutoFieldBoostActive, "settings\nm_config.ini", "Boost", "AutoFieldBoostActive"
 	MainGui["AutoFieldBoostButton"].Text := AutoFieldBoostActive ? "Auto Field Boost`n[ON]" : "Auto Field Boost`n[OFF]"
 }
 nm_AFBDiceEnableCheck(*){
@@ -6203,9 +6068,9 @@ nm_AFBDiceEnableCheck(*){
 		AFBGui["AFBDiceHotbar"].Enabled := 1
 		AFBGui["AFBDiceLimitEnableSel"].Enabled := 1
 		AFBGui["AFBDiceLimit"].Enabled := (AFBDiceLimitEnableSel="Limit")
-		IniWrite AFBdiceUsed:=0, "settings\nm_config.ini", "Boost", "AFBdiceUsed"
+		MacroIniWrite AFBdiceUsed:=0, "settings\nm_config.ini", "Boost", "AFBdiceUsed"
 	}
-	IniWrite AFBDiceEnable, "settings\nm_config.ini", "Boost", "AFBDiceEnable"
+	MacroIniWrite AFBDiceEnable, "settings\nm_config.ini", "Boost", "AFBDiceEnable"
 }
 nm_AFBGlitterEnableCheck(*){
 	global
@@ -6219,41 +6084,41 @@ nm_AFBGlitterEnableCheck(*){
 		AFBGui["AFBGlitterHotbar"].Enabled := 1
 		AFBGui["AFBGlitterLimitEnableSel"].Enabled := 1
 		AFBGui["AFBGlitterLimit"].Enabled := (AFBGlitterLimitEnableSel="Limit")
-		IniWrite AFBglitterUsed:=0, "settings\nm_config.ini", "Boost", "AFBGlitterUsed"
+		MacroIniWrite AFBglitterUsed:=0, "settings\nm_config.ini", "Boost", "AFBGlitterUsed"
 	}
-	IniWrite AFBGlitterEnable, "settings\nm_config.ini", "Boost", "AFBGlitterEnable"
+	MacroIniWrite AFBGlitterEnable, "settings\nm_config.ini", "Boost", "AFBGlitterEnable"
 }
 nm_AFBDiceLimitEnable(*){
 	global
 	AFBDiceLimitEnableSel := AFBGui["AFBDiceLimitEnableSel"].Text
-	IniWrite (AFBGui["AFBDiceLimit"].Enabled := (AFBDiceLimitEnableSel="Limit")), "settings\nm_config.ini", "Boost", "AFBDiceLimitEnable"
+	MacroIniWrite (AFBGui["AFBDiceLimit"].Enabled := (AFBDiceLimitEnableSel="Limit")), "settings\nm_config.ini", "Boost", "AFBDiceLimitEnable"
 }
 nm_AFBGlitterLimitEnable(*){
 	global
 	AFBGlitterLimitEnableSel := AFBGui["AFBGlitterLimitEnableSel"].Text
-	IniWrite (AFBGui["AFBGlitterLimit"].Enabled := (AFBGlitterLimitEnableSel="Limit")), "settings\nm_config.ini", "Boost", "AFBGlitterLimitEnable"
+	MacroIniWrite (AFBGui["AFBGlitterLimit"].Enabled := (AFBGlitterLimitEnableSel="Limit")), "settings\nm_config.ini", "Boost", "AFBGlitterLimitEnable"
 }
 nm_AFBHoursLimitEnable(*){
 	global
 	AFBHoursLimitEnableSel := AFBGui["AFBHoursLimitEnableSel"].Text
-	IniWrite (AFBGui["AFBHoursLimit"].Enabled := (AFBHoursLimitEnableSel="Limit")), "settings\nm_config.ini", "Boost", "AFBHoursLimitEnable"
+	MacroIniWrite (AFBGui["AFBHoursLimit"].Enabled := (AFBHoursLimitEnableSel="Limit")), "settings\nm_config.ini", "Boost", "AFBHoursLimitEnable"
 }
 
 ; QUESTS TAB
 ; ------------------------
 nm_BlackQuestCheck(*){
 	global
-	IniWrite (BlackQuestCheck := MainGui["BlackQuestCheck"].Value), "settings\nm_config.ini", "Quests", "BlackQuestCheck"
+	MacroIniWrite (BlackQuestCheck := MainGui["BlackQuestCheck"].Value), "settings\nm_config.ini", "Quests", "BlackQuestCheck"
 	if (BlackQuestCheck = 1)
 		MsgBox "This option only works for the repeatable quests. You must first complete the main questline before this option will work properly.", "Black Bear Quest", "Owner" MainGui.Hwnd
 }
 nm_BuckoQuestCheck(*){
 	global
-	IniWrite (BuckoQuestCheck := MainGui["BuckoQuestCheck"].Value), "settings\nm_config.ini", "Quests", "BuckoQuestCheck"
-	IniWrite (BuckoQuestGatherInterruptCheck := MainGui["BuckoQuestGatherInterruptCheck"].Value), "settings\nm_config.ini", "Quests", "BuckoQuestGatherInterruptCheck"
+	MacroIniWrite (BuckoQuestCheck := MainGui["BuckoQuestCheck"].Value), "settings\nm_config.ini", "Quests", "BuckoQuestCheck"
+	MacroIniWrite (BuckoQuestGatherInterruptCheck := MainGui["BuckoQuestGatherInterruptCheck"].Value), "settings\nm_config.ini", "Quests", "BuckoQuestGatherInterruptCheck"
 	if ((BuckoQuestCheck = 1) && (AntPassCheck = 0)) {
-		IniWrite (MainGui["AntPassCheck"].Value := AntPassCheck := 1), "settings\nm_config.ini", "Collect", "AntPassCheck"
-		IniWrite (MainGui["AntPassAction"].Text := AntPassAction := "Pass"), "settings\nm_config.ini", "Collect", "AntPassAction"
+		MacroIniWrite (MainGui["AntPassCheck"].Value := AntPassCheck := 1), "settings\nm_config.ini", "Collect", "AntPassCheck"
+		MacroIniWrite (MainGui["AntPassAction"].Text := AntPassAction := "Pass"), "settings\nm_config.ini", "Collect", "AntPassAction"
 		MsgBox 'Ant Pass collection has been automatically enabled so the passes can be stockpiled for the "Picnic" quest.', "Bucko Bee Quest", "Owner" MainGui.Hwnd
 	}
 	if BuckoQuestCheck
@@ -6261,11 +6126,11 @@ nm_BuckoQuestCheck(*){
 }
 nm_RileyQuestCheck(*){
 	global
-	IniWrite (RileyQuestCheck := MainGui["RileyQuestCheck"].Value), "settings\nm_config.ini", "Quests", "RileyQuestCheck"
-	IniWrite (RileyQuestGatherInterruptCheck := MainGui["RileyQuestGatherInterruptCheck"].Value), "settings\nm_config.ini", "Quests", "RileyQuestGatherInterruptCheck"
+	MacroIniWrite (RileyQuestCheck := MainGui["RileyQuestCheck"].Value), "settings\nm_config.ini", "Quests", "RileyQuestCheck"
+	MacroIniWrite (RileyQuestGatherInterruptCheck := MainGui["RileyQuestGatherInterruptCheck"].Value), "settings\nm_config.ini", "Quests", "RileyQuestGatherInterruptCheck"
 	if ((RileyQuestCheck = 1) && (AntPassCheck = 0)) {
-		IniWrite (MainGui["AntPassCheck"].Value := AntPassCheck := 1), "settings\nm_config.ini", "Collect", "AntPassCheck"
-		IniWrite (MainGui["AntPassAction"].Text := AntPassAction := "Pass"), "settings\nm_config.ini", "Collect", "AntPassAction"
+		MacroIniWrite (MainGui["AntPassCheck"].Value := AntPassCheck := 1), "settings\nm_config.ini", "Collect", "AntPassCheck"
+		MacroIniWrite (MainGui["AntPassAction"].Text := AntPassAction := "Pass"), "settings\nm_config.ini", "Collect", "AntPassAction"
 		MsgBox 'Ant Pass collection has been automatically enabled so the passes can be stockpiled for the "Picnic" quest.', "Riley Bee Quest", "Owner" MainGui.Hwnd
 	}
 	if RileyQuestCheck
@@ -6273,7 +6138,7 @@ nm_RileyQuestCheck(*){
 }
 nm_PolarQuestCheck(*){
 	global
-	IniWrite (PolarQuestCheck := MainGui["PolarQuestCheck"].Value), "settings\nm_config.ini", "Quests", "PolarQuestCheck"
+	MacroIniWrite (PolarQuestCheck := MainGui["PolarQuestCheck"].Value), "settings\nm_config.ini", "Quests", "PolarQuestCheck"
 	if (PolarQuestCheck = 1)
 		petalQuestDisclaimer()
 }
@@ -6284,7 +6149,7 @@ nm_QuestGatherReturnBy(GuiCtrl, *){
 	i := (QuestGatherReturnBy = "Walk") ? 1 : 2
 
 	MainGui["QuestGatherReturnBy"].Text := QuestGatherReturnBy := val[(GuiCtrl.Name = "QGRBRight") ? (Mod(i, l) + 1) : (Mod(l + i - 2, l) + 1)]
-	IniWrite QuestGatherReturnBy, "settings\nm_config.ini", "Quests", "QuestGatherReturnBy"
+	MacroIniWrite QuestGatherReturnBy, "settings\nm_config.ini", "Quests", "QuestGatherReturnBy"
 }
 
 ; PLANTERS TAB
@@ -6348,7 +6213,7 @@ ba_planterSwitch(*){
 	MaxAllowedPlanters := MainGui["MaxAllowedPlanters"].Value
 	if ((PlanterMode = 2) && (MaxAllowedPlanters = 0)) {
 		MaxAllowedPlanters:=3
-		IniWrite MaxAllowedPlanters, "settings\nm_config.ini", "Planters", "MaxAllowedPlanters"
+		MacroIniWrite MaxAllowedPlanters, "settings\nm_config.ini", "Planters", "MaxAllowedPlanters"
 		MainGui["MaxAllowedPlanters"].Value := 3
 	}
 
@@ -6361,7 +6226,7 @@ ba_planterSwitch(*){
 		DetectHiddenWindows 0
 	}
 
-	IniWrite PlanterMode, "settings\nm_config.ini", "Planters", "PlanterMode"
+	MacroIniWrite PlanterMode, "settings\nm_config.ini", "Planters", "PlanterMode"
 	MainGui["PlanterMode"].Enabled := 1
 }
 ba_showPlanterTimers(*){
@@ -6499,23 +6364,23 @@ mp_SaveConfig(*) {
 	Loop 3 {
 		i := A_Index
 		Loop 9 {
-			IniWrite MSlot%i%Cycle%A_Index%Planter, "settings\manual_planters.ini", "Slot " i, "MSlot" i "Cycle" A_Index "Planter"
-			IniWrite MSlot%i%Cycle%A_Index%Field, "settings\manual_planters.ini", "Slot " i, "MSlot" i "Cycle" A_Index "Field"
-			IniWrite MSlot%i%Cycle%A_Index%Glitter, "settings\manual_planters.ini", "Slot " i, "MSlot" i "Cycle" A_Index "Glitter"
-			IniWrite MSlot%i%Cycle%A_Index%AutoFull, "settings\manual_planters.ini", "Slot " i, "MSlot" i "Cycle" A_Index "AutoFull"
+			MacroIniWrite MSlot%i%Cycle%A_Index%Planter, "settings\manual_planters.ini", "Slot " i, "MSlot" i "Cycle" A_Index "Planter"
+			MacroIniWrite MSlot%i%Cycle%A_Index%Field, "settings\manual_planters.ini", "Slot " i, "MSlot" i "Cycle" A_Index "Field"
+			MacroIniWrite MSlot%i%Cycle%A_Index%Glitter, "settings\manual_planters.ini", "Slot " i, "MSlot" i "Cycle" A_Index "Glitter"
+			MacroIniWrite MSlot%i%Cycle%A_Index%AutoFull, "settings\manual_planters.ini", "Slot " i, "MSlot" i "Cycle" A_Index "AutoFull"
 		}
 	}
 
-	IniWrite MPuffModeA, "settings\nm_config.ini", "Planters", "MPuffModeA"
-	IniWrite MPuffMode1, "settings\nm_config.ini", "Planters", "MPuffMode1"
-	IniWrite MPuffMode2, "settings\nm_config.ini", "Planters", "MPuffMode2"
-	IniWrite MPuffMode3, "settings\nm_config.ini", "Planters", "MPuffMode3"
-	IniWrite MPlanterGatherA, "settings\nm_config.ini", "Planters", "MPlanterGatherA"
-	IniWrite MPlanterGather1, "settings\nm_config.ini", "Planters", "MPlanterGather1"
-	IniWrite MPlanterGather2, "settings\nm_config.ini", "Planters", "MPlanterGather2"
-	IniWrite MPlanterGather3, "settings\nm_config.ini", "Planters", "MPlanterGather3"
-	IniWrite MConvertFullBagHarvest, "settings\nm_config.ini", "Planters", "MConvertFullBagHarvest"
-	IniWrite MGatherPlanterLoot, "settings\nm_config.ini", "Planters", "MGatherPlanterLoot"
+	MacroIniWrite MPuffModeA, "settings\nm_config.ini", "Planters", "MPuffModeA"
+	MacroIniWrite MPuffMode1, "settings\nm_config.ini", "Planters", "MPuffMode1"
+	MacroIniWrite MPuffMode2, "settings\nm_config.ini", "Planters", "MPuffMode2"
+	MacroIniWrite MPuffMode3, "settings\nm_config.ini", "Planters", "MPuffMode3"
+	MacroIniWrite MPlanterGatherA, "settings\nm_config.ini", "Planters", "MPlanterGatherA"
+	MacroIniWrite MPlanterGather1, "settings\nm_config.ini", "Planters", "MPlanterGather1"
+	MacroIniWrite MPlanterGather2, "settings\nm_config.ini", "Planters", "MPlanterGather2"
+	MacroIniWrite MPlanterGather3, "settings\nm_config.ini", "Planters", "MPlanterGather3"
+	MacroIniWrite MConvertFullBagHarvest, "settings\nm_config.ini", "Planters", "MConvertFullBagHarvest"
+	MacroIniWrite MGatherPlanterLoot, "settings\nm_config.ini", "Planters", "MGatherPlanterLoot"
 
 	mp_UpdateControls()
 
@@ -6536,7 +6401,7 @@ mp_UpdateCycles() {
 		}
 
 		PlanterManualCycle%i% := Min(MSlot%i%MaxCycle, PlanterManualCycle%i%)
-		IniWrite PlanterManualCycle%i%, "settings\nm_config.ini", "Planters", "PlanterManualCycle" i
+		MacroIniWrite PlanterManualCycle%i%, "settings\nm_config.ini", "Planters", "PlanterManualCycle" i
 
 		MainGui["MSlot" i "Left"].Enabled := (PlanterManualCycle%i% != 1)
 		MainGui["MSlot" i "Right"].Enabled := (PlanterManualCycle%i% < MSlot%i%MaxCycle)
@@ -6678,7 +6543,7 @@ nm_MHarvestInterval(GuiCtrl, *){
 	}
 
 	MainGui["MHarvestInterval"].Text := MHarvestInterval := val[(GuiCtrl.Name = "MHIRight") ? (Mod(i, l) + 1) : (Mod(l + i - 2, l) + 1)]
-	IniWrite MHarvestInterval, "settings\manual_planters.ini", "General", "MHarvestInterval"
+	MacroIniWrite MHarvestInterval, "settings\manual_planters.ini", "General", "MHarvestInterval"
 }
 ;Planters~
 nm_NectarPreset(GuiCtrl, *){
@@ -6689,7 +6554,7 @@ nm_NectarPreset(GuiCtrl, *){
 	i := (NPreset = "Custom") ? 1 : (NPreset = "Blue") ? 2 : (NPreset = "Red") ? 3 : 4
 
 	MainGui["NPreset"].Text := NPreset := val[(GuiCtrl.Name = "NPRight") ? (Mod(i, l) + 1) : (Mod(l + i - 2, l) + 1)]
-	IniWrite NPreset, "settings\nm_config.ini", "Planters", "NPreset"
+	MacroIniWrite NPreset, "settings\nm_config.ini", "Planters", "NPreset"
 
 	switch NPreset, 0
 	{
@@ -6853,7 +6718,7 @@ nm_NectarPriority(GuiCtrl?, *){
 			if (N%n%priority = N%A_Index%priority) {
 				MainGui["N" n "priority"].Text := N%n%priority := "None"
 				if IsSet(GuiCtrl)
-					IniWrite N%n%priority, "settings\nm_config.ini", "Planters", "N" n "priority"
+					MacroIniWrite N%n%priority, "settings\nm_config.ini", "Planters", "N" n "priority"
 			}
 		}
 		if (N%n%priority = "None") {
@@ -6865,7 +6730,7 @@ nm_NectarPriority(GuiCtrl?, *){
 				if (N%j%priority != "None") {
 					MainGui["N" j "priority"].Text := N%j%priority := "None"
 					if IsSet(GuiCtrl)
-						IniWrite N%j%priority, "settings\nm_config.ini", "Planters", "N" j "priority"
+						MacroIniWrite N%j%priority, "settings\nm_config.ini", "Planters", "N" j "priority"
 				}
 			}
 			break
@@ -6878,10 +6743,10 @@ nm_NectarPriority(GuiCtrl?, *){
 	}
 
 	if IsSet(GuiCtrl) {
-		IniWrite N%index%priority, "settings\nm_config.ini", "Planters", "N" index "priority"
+		MacroIniWrite N%index%priority, "settings\nm_config.ini", "Planters", "N" index "priority"
 		if (NPreset != "Custom") {
 			MainGui["NPreset"].Text := (NPreset := "Custom")
-			IniWrite NPreset, "settings\nm_config.ini", "Planters", "NPreset"
+			MacroIniWrite NPreset, "settings\nm_config.ini", "Planters", "NPreset"
 		}
 	}
 }
@@ -6889,10 +6754,10 @@ nm_NectarMinPercent(GuiCtrl, *){
 	global
 	local k
 	MainGui[k := StrReplace(GuiCtrl.Name, "UpDown")].Text := %k% := GuiCtrl.Value * 10
-	IniWrite %k%, "settings\nm_config.ini", "Planters", k
+	MacroIniWrite %k%, "settings\nm_config.ini", "Planters", k
 	if (NPreset != "Custom") {
 		MainGui["NPreset"].Text := NPreset := "Custom"
-		IniWrite NPreset, "settings\nm_config.ini", "Planters", "NPreset"
+		MacroIniWrite NPreset, "settings\nm_config.ini", "Planters", "NPreset"
 	}
 }
 ba_harvestInterval(*){
@@ -7047,55 +6912,55 @@ ba_saveConfig_(*){ ;//todo: needs replacing!
 	SunflowerFieldCheck := MainGui["SunflowerFieldCheck"].Value
 	PlanterMode := MainGui["PlanterMode"].Value
 	MaxAllowedPlanters := MainGui["MaxAllowedPlanters"].Value
-	IniWrite nPreset, "settings\nm_config.ini", "Planters", "nPreset"
-	IniWrite n1priority, "settings\nm_config.ini", "Planters", "n1priority"
-	IniWrite n2priority, "settings\nm_config.ini", "Planters", "n2priority"
-	IniWrite n3priority, "settings\nm_config.ini", "Planters", "n3priority"
-	IniWrite n4priority, "settings\nm_config.ini", "Planters", "n4priority"
-	IniWrite n5priority, "settings\nm_config.ini", "Planters", "n5priority"
-	IniWrite n1minPercent, "settings\nm_config.ini", "Planters", "n1minPercent"
-	IniWrite n2minPercent, "settings\nm_config.ini", "Planters", "n2minPercent"
-	IniWrite n3minPercent, "settings\nm_config.ini", "Planters", "n3minPercent"
-	IniWrite n4minPercent, "settings\nm_config.ini", "Planters", "n4minPercent"
-	IniWrite n5minPercent, "settings\nm_config.ini", "Planters", "n5minPercent"
-	IniWrite PlasticPlanterCheck, "settings\nm_config.ini", "Planters", "PlasticPlanterCheck"
-	IniWrite CandyPlanterCheck, "settings\nm_config.ini", "Planters", "CandyPlanterCheck"
-	IniWrite BlueClayPlanterCheck, "settings\nm_config.ini", "Planters", "BlueClayPlanterCheck"
-	IniWrite RedClayPlanterCheck, "settings\nm_config.ini", "Planters", "RedClayPlanterCheck"
-	IniWrite TackyPlanterCheck, "settings\nm_config.ini", "Planters", "TackyPlanterCheck"
-	IniWrite PesticidePlanterCheck, "settings\nm_config.ini", "Planters", "PesticidePlanterCheck"
-	IniWrite HeatTreatedPlanterCheck, "settings\nm_config.ini", "Planters", "HeatTreatedPlanterCheck"
-	IniWrite HydroponicPlanterCheck, "settings\nm_config.ini", "Planters", "HydroponicPlanterCheck"
-	IniWrite PetalPlanterCheck, "settings\nm_config.ini", "Planters", "PetalPlanterCheck"
-	IniWrite PaperPlanterCheck, "settings\nm_config.ini", "Planters", "PaperPlanterCheck"
-	IniWrite TicketPlanterCheck, "settings\nm_config.ini", "Planters", "TicketPlanterCheck"
-	IniWrite PlanterOfPlentyCheck, "settings\nm_config.ini", "Planters", "PlanterOfPlentyCheck"
-	IniWrite BambooFieldCheck, "settings\nm_config.ini", "Planters", "BambooFieldCheck"
-	IniWrite BlueFlowerFieldCheck, "settings\nm_config.ini", "Planters", "BlueFlowerFieldCheck"
-	IniWrite CactusFieldCheck, "settings\nm_config.ini", "Planters", "CactusFieldCheck"
-	IniWrite CloverFieldCheck, "settings\nm_config.ini", "Planters", "CloverFieldCheck"
-	IniWrite CoconutFieldCheck, "settings\nm_config.ini", "Planters", "CoconutFieldCheck"
-	IniWrite DandelionFieldCheck, "settings\nm_config.ini", "Planters", "DandelionFieldCheck"
-	IniWrite MountainTopFieldCheck, "settings\nm_config.ini", "Planters", "MountainTopFieldCheck"
-	IniWrite MushroomFieldCheck, "settings\nm_config.ini", "Planters", "MushroomFieldCheck"
-	IniWrite PepperFieldCheck, "settings\nm_config.ini", "Planters", "PepperFieldCheck"
-	IniWrite PineTreeFieldCheck, "settings\nm_config.ini", "Planters", "PineTreeFieldCheck"
-	IniWrite PineappleFieldCheck, "settings\nm_config.ini", "Planters", "PineappleFieldCheck"
-	IniWrite PumpkinFieldCheck, "settings\nm_config.ini", "Planters", "PumpkinFieldCheck"
-	IniWrite RoseFieldCheck, "settings\nm_config.ini", "Planters", "RoseFieldCheck"
-	IniWrite SpiderFieldCheck, "settings\nm_config.ini", "Planters", "SpiderFieldCheck"
-	IniWrite StrawberryFieldCheck, "settings\nm_config.ini", "Planters", "StrawberryFieldCheck"
-	IniWrite StumpFieldCheck, "settings\nm_config.ini", "Planters", "StumpFieldCheck"
-	IniWrite SunflowerFieldCheck, "settings\nm_config.ini", "Planters", "SunflowerFieldCheck"
-	IniWrite PlanterMode, "settings\nm_config.ini", "Planters", "PlanterMode"
-	IniWrite MaxAllowedPlanters, "settings\nm_config.ini", "Planters", "MaxAllowedPlanters"
-	IniWrite HarvestInterval, "settings\nm_config.ini", "Planters", "HarvestInterval"
-	IniWrite AutomaticHarvestInterval, "settings\nm_config.ini", "Planters", "AutomaticHarvestInterval"
-	IniWrite HarvestFullGrown, "settings\nm_config.ini", "Planters", "HarvestFullGrown"
-	IniWrite GotoPlanterField, "settings\nm_config.ini", "Planters", "GotoPlanterField"
-	IniWrite GatherFieldSipping, "settings\nm_config.ini", "Planters", "GatherFieldSipping"
-	IniWrite ConvertFullBagHarvest, "settings\nm_config.ini", "Planters", "ConvertFullBagHarvest"
-	IniWrite GatherPlanterLoot, "settings\nm_config.ini", "Planters", "GatherPlanterLoot"
+	MacroIniWrite nPreset, "settings\nm_config.ini", "Planters", "nPreset"
+	MacroIniWrite n1priority, "settings\nm_config.ini", "Planters", "n1priority"
+	MacroIniWrite n2priority, "settings\nm_config.ini", "Planters", "n2priority"
+	MacroIniWrite n3priority, "settings\nm_config.ini", "Planters", "n3priority"
+	MacroIniWrite n4priority, "settings\nm_config.ini", "Planters", "n4priority"
+	MacroIniWrite n5priority, "settings\nm_config.ini", "Planters", "n5priority"
+	MacroIniWrite n1minPercent, "settings\nm_config.ini", "Planters", "n1minPercent"
+	MacroIniWrite n2minPercent, "settings\nm_config.ini", "Planters", "n2minPercent"
+	MacroIniWrite n3minPercent, "settings\nm_config.ini", "Planters", "n3minPercent"
+	MacroIniWrite n4minPercent, "settings\nm_config.ini", "Planters", "n4minPercent"
+	MacroIniWrite n5minPercent, "settings\nm_config.ini", "Planters", "n5minPercent"
+	MacroIniWrite PlasticPlanterCheck, "settings\nm_config.ini", "Planters", "PlasticPlanterCheck"
+	MacroIniWrite CandyPlanterCheck, "settings\nm_config.ini", "Planters", "CandyPlanterCheck"
+	MacroIniWrite BlueClayPlanterCheck, "settings\nm_config.ini", "Planters", "BlueClayPlanterCheck"
+	MacroIniWrite RedClayPlanterCheck, "settings\nm_config.ini", "Planters", "RedClayPlanterCheck"
+	MacroIniWrite TackyPlanterCheck, "settings\nm_config.ini", "Planters", "TackyPlanterCheck"
+	MacroIniWrite PesticidePlanterCheck, "settings\nm_config.ini", "Planters", "PesticidePlanterCheck"
+	MacroIniWrite HeatTreatedPlanterCheck, "settings\nm_config.ini", "Planters", "HeatTreatedPlanterCheck"
+	MacroIniWrite HydroponicPlanterCheck, "settings\nm_config.ini", "Planters", "HydroponicPlanterCheck"
+	MacroIniWrite PetalPlanterCheck, "settings\nm_config.ini", "Planters", "PetalPlanterCheck"
+	MacroIniWrite PaperPlanterCheck, "settings\nm_config.ini", "Planters", "PaperPlanterCheck"
+	MacroIniWrite TicketPlanterCheck, "settings\nm_config.ini", "Planters", "TicketPlanterCheck"
+	MacroIniWrite PlanterOfPlentyCheck, "settings\nm_config.ini", "Planters", "PlanterOfPlentyCheck"
+	MacroIniWrite BambooFieldCheck, "settings\nm_config.ini", "Planters", "BambooFieldCheck"
+	MacroIniWrite BlueFlowerFieldCheck, "settings\nm_config.ini", "Planters", "BlueFlowerFieldCheck"
+	MacroIniWrite CactusFieldCheck, "settings\nm_config.ini", "Planters", "CactusFieldCheck"
+	MacroIniWrite CloverFieldCheck, "settings\nm_config.ini", "Planters", "CloverFieldCheck"
+	MacroIniWrite CoconutFieldCheck, "settings\nm_config.ini", "Planters", "CoconutFieldCheck"
+	MacroIniWrite DandelionFieldCheck, "settings\nm_config.ini", "Planters", "DandelionFieldCheck"
+	MacroIniWrite MountainTopFieldCheck, "settings\nm_config.ini", "Planters", "MountainTopFieldCheck"
+	MacroIniWrite MushroomFieldCheck, "settings\nm_config.ini", "Planters", "MushroomFieldCheck"
+	MacroIniWrite PepperFieldCheck, "settings\nm_config.ini", "Planters", "PepperFieldCheck"
+	MacroIniWrite PineTreeFieldCheck, "settings\nm_config.ini", "Planters", "PineTreeFieldCheck"
+	MacroIniWrite PineappleFieldCheck, "settings\nm_config.ini", "Planters", "PineappleFieldCheck"
+	MacroIniWrite PumpkinFieldCheck, "settings\nm_config.ini", "Planters", "PumpkinFieldCheck"
+	MacroIniWrite RoseFieldCheck, "settings\nm_config.ini", "Planters", "RoseFieldCheck"
+	MacroIniWrite SpiderFieldCheck, "settings\nm_config.ini", "Planters", "SpiderFieldCheck"
+	MacroIniWrite StrawberryFieldCheck, "settings\nm_config.ini", "Planters", "StrawberryFieldCheck"
+	MacroIniWrite StumpFieldCheck, "settings\nm_config.ini", "Planters", "StumpFieldCheck"
+	MacroIniWrite SunflowerFieldCheck, "settings\nm_config.ini", "Planters", "SunflowerFieldCheck"
+	MacroIniWrite PlanterMode, "settings\nm_config.ini", "Planters", "PlanterMode"
+	MacroIniWrite MaxAllowedPlanters, "settings\nm_config.ini", "Planters", "MaxAllowedPlanters"
+	MacroIniWrite HarvestInterval, "settings\nm_config.ini", "Planters", "HarvestInterval"
+	MacroIniWrite AutomaticHarvestInterval, "settings\nm_config.ini", "Planters", "AutomaticHarvestInterval"
+	MacroIniWrite HarvestFullGrown, "settings\nm_config.ini", "Planters", "HarvestFullGrown"
+	MacroIniWrite GotoPlanterField, "settings\nm_config.ini", "Planters", "GotoPlanterField"
+	MacroIniWrite GatherFieldSipping, "settings\nm_config.ini", "Planters", "GatherFieldSipping"
+	MacroIniWrite ConvertFullBagHarvest, "settings\nm_config.ini", "Planters", "ConvertFullBagHarvest"
+	MacroIniWrite GatherPlanterLoot, "settings\nm_config.ini", "Planters", "GatherPlanterLoot"
 }
 
 ; STATUS TAB
@@ -7104,7 +6969,7 @@ nm_StatusLogReverseCheck(*){
 	global StatusLogReverse
 	StatusLogReverse := MainGui["StatusLogReverse"].Value
 	MainGui["StatusLogReverse"].Enabled := 0
-	IniWrite StatusLogReverse, "settings\nm_config.ini", "Status", "StatusLogReverse"
+	MacroIniWrite StatusLogReverse, "settings\nm_config.ini", "Status", "StatusLogReverse"
 	if (StatusLogReverse) {
 		nm_setStatus("GUI", "Status Log Reversed")
 	} else {
@@ -7114,28 +6979,28 @@ nm_StatusLogReverseCheck(*){
 }
 nm_ResetTotalStats(*){
 	global
-	IniWrite TotalRuntime:=0, "settings\nm_config.ini", "Status", "TotalRuntime"
-	IniWrite TotalGatherTime:=0, "settings\nm_config.ini", "Status", "TotalGatherTime"
-	IniWrite TotalConvertTime:=0, "settings\nm_config.ini", "Status", "TotalConvertTime"
-	IniWrite TotalViciousKills:=0, "settings\nm_config.ini", "Status", "TotalViciousKills"
-	IniWrite TotalBossKills:=0, "settings\nm_config.ini", "Status", "TotalBossKills"
-	IniWrite TotalBugKills:=0, "settings\nm_config.ini", "Status", "TotalBugKills"
-	IniWrite TotalPlantersCollected:=0, "settings\nm_config.ini", "Status", "TotalPlantersCollected"
-	IniWrite TotalQuestsComplete:=0, "settings\nm_config.ini", "Status", "TotalQuestsComplete"
-	IniWrite TotalDisconnects:=0, "settings\nm_config.ini", "Status", "TotalDisconnects"
+	MacroIniWrite TotalRuntime:=0, "settings\nm_config.ini", "Status", "TotalRuntime"
+	MacroIniWrite TotalGatherTime:=0, "settings\nm_config.ini", "Status", "TotalGatherTime"
+	MacroIniWrite TotalConvertTime:=0, "settings\nm_config.ini", "Status", "TotalConvertTime"
+	MacroIniWrite TotalViciousKills:=0, "settings\nm_config.ini", "Status", "TotalViciousKills"
+	MacroIniWrite TotalBossKills:=0, "settings\nm_config.ini", "Status", "TotalBossKills"
+	MacroIniWrite TotalBugKills:=0, "settings\nm_config.ini", "Status", "TotalBugKills"
+	MacroIniWrite TotalPlantersCollected:=0, "settings\nm_config.ini", "Status", "TotalPlantersCollected"
+	MacroIniWrite TotalQuestsComplete:=0, "settings\nm_config.ini", "Status", "TotalQuestsComplete"
+	MacroIniWrite TotalDisconnects:=0, "settings\nm_config.ini", "Status", "TotalDisconnects"
 	nm_setStats()
 }
 nm_ResetSessionStats(*){
 	global
-	IniWrite SessionRuntime:=0, "settings\nm_config.ini", "Status", "SessionRuntime"
-	IniWrite SessionGatherTime:=0, "settings\nm_config.ini", "Status", "SessionGatherTime"
-	IniWrite SessionConvertTime:=0, "settings\nm_config.ini", "Status", "SessionConvertTime"
-	IniWrite SessionViciousKills:=0, "settings\nm_config.ini", "Status", "SessionViciousKills"
-	IniWrite SessionBossKills:=0, "settings\nm_config.ini", "Status", "SessionBossKills"
-	IniWrite SessionBugKills:=0, "settings\nm_config.ini", "Status", "SessionBugKills"
-	IniWrite SessionPlantersCollected:=0, "settings\nm_config.ini", "Status", "SessionPlantersCollected"
-	IniWrite SessionQuestsComplete:=0, "settings\nm_config.ini", "Status", "SessionQuestsComplete"
-	IniWrite SessionDisconnects:=0, "settings\nm_config.ini", "Status", "SessionDisconnects"
+	MacroIniWrite SessionRuntime:=0, "settings\nm_config.ini", "Status", "SessionRuntime"
+	MacroIniWrite SessionGatherTime:=0, "settings\nm_config.ini", "Status", "SessionGatherTime"
+	MacroIniWrite SessionConvertTime:=0, "settings\nm_config.ini", "Status", "SessionConvertTime"
+	MacroIniWrite SessionViciousKills:=0, "settings\nm_config.ini", "Status", "SessionViciousKills"
+	MacroIniWrite SessionBossKills:=0, "settings\nm_config.ini", "Status", "SessionBossKills"
+	MacroIniWrite SessionBugKills:=0, "settings\nm_config.ini", "Status", "SessionBugKills"
+	MacroIniWrite SessionPlantersCollected:=0, "settings\nm_config.ini", "Status", "SessionPlantersCollected"
+	MacroIniWrite SessionQuestsComplete:=0, "settings\nm_config.ini", "Status", "SessionQuestsComplete"
+	MacroIniWrite SessionDisconnects:=0, "settings\nm_config.ini", "Status", "SessionDisconnects"
 	nm_setStats()
 }
 nm_WebhookGUI(*){
@@ -7151,6 +7016,8 @@ nm_WebhookGUI(*){
 	#SingleInstance Force
 	#MaxThreads 255
 	#Include "%A_ScriptDir%\lib"
+#Include "MacroConfig.ahk"
+#Include "MacroIpc.ahk"
 	#Include "Gdip_All.ahk"
 	#Include "Gdip_ImageSearch.ahk"
 
@@ -7165,8 +7032,8 @@ nm_WebhookGUI(*){
 	discordMode := ' discordMode '
 	discordCheck := ' discordCheck '
 
-	webhook := "' webhook '"
-	bottoken := "' bottoken '"
+	webhook := MacroIniRead("settings\nm_config.ini", "Status", "webhook")
+	bottoken := MacroIniRead("settings\nm_config.ini", "Status", "bottoken")
 
 	MainChannelCheck := ' MainChannelCheck '
 	MainChannelID := "' MainChannelID '"
@@ -7287,10 +7154,9 @@ nm_WebhookGUI(*){
 		pBrush := Gdip_BrushCreateSolid(0xff222932)
 		Gdip_FillRoundedRectanglePath(G, pBrush, 20, 72, w-136, 50, 20), Gdip_FillRectangle(G, pBrush, w-148, 72, 32, 50)
 		Gdip_DeleteBrush(pBrush)
-		Gdip_DrawOrientedString(G, str := (discordMode = 0) ? webhook : bottoken, "Calibri", (StrLen(str) < 56) ? 19 : (StrLen(str) < 84) ? 17 : 13, 1, 32,
+		Gdip_DrawOrientedString(G, str := ((discordMode = 0) ? webhook : bottoken) != "" ? "저장됨" : "미설정", "Calibri", (StrLen(str) < 56) ? 19 : (StrLen(str) < 84) ? 17 : 13, 1, 32,
 			72 + 3 * ((StrLen(str) >= 56) && (StrLen(str) < 84)), w-160, 50 - 6 * ((StrLen(str) >= 56) && (StrLen(str) < 84)), 0, pBrush := Gdip_BrushCreateSolid(0xffffffff), 0, 1), Gdip_DeleteBrush(pBrush)
-		Gdip_DrawImage(G, bitmaps["copy"], w-110, 72)
-		DiscordGui["CopyDiscord"].Move(w-106, 72, 32, 50), DiscordGui["CopyDiscord"].Visible := discordCheck
+		DiscordGui["CopyDiscord"].Visible := false
 		Gdip_DrawImage(G, bitmaps["paste"], w-65, 72)
 		DiscordGui["PasteDiscord"].Move(w-61, 72, 32, 50), DiscordGui["PasteDiscord"].Visible := discordCheck
 
@@ -7462,13 +7328,13 @@ nm_WebhookGUI(*){
 			Gdip_FillRoundedRectanglePath(G, pBrush := Gdip_BrushCreateSolid(0xff222932), 21, ctrl_y+1, w-138, ctrl_h-2, 20), Gdip_FillRectangle(G, pBrush, w-148, ctrl_y+1, 28, ctrl_h-2), Gdip_DeleteBrush(pBrush)
 			Gdip_DrawOrientedString(G, "Copied to Clipboard!", "Calibri", 22, 1, 32, ctrl_y+11, w-160, ctrl_h-11, 0, pBrush := Gdip_BrushCreateSolid(0xff00a000), 0, 1), Gdip_DeleteBrush(pBrush)
 			UpdateLayeredWindow(hMain, hdc)
-			A_Clipboard := (discordMode = 0) ? webhook : bottoken
+			return
 			SetTimer nm_WebhookGUI, -1000, 1
 
 			case "PasteDiscord":
 			ControlGetPos , &ctrl_y, , &ctrl_h, hCtrl
 			Gdip_FillRoundedRectanglePath(G, pBrush := Gdip_BrushCreateSolid(0xff222932), 21, ctrl_y+1, w-138, ctrl_h-2, 20), Gdip_FillRectangle(G, pBrush, w-148, ctrl_y+1, 28, ctrl_h-2), Gdip_DeleteBrush(pBrush)
-			Gdip_DrawOrientedString(G, (s := (((discordMode = 0) && RegExMatch(A_Clipboard, "i)https:\/\/(canary\.|ptb\.)?(discord|discordapp)\.com\/api\/webhooks\/([\d]+)\/([a-z0-9_-]+)", &str) && (str := str[0])) || ((discordMode = 1) && RegExMatch(A_Clipboard, "i)^[\w-.]{50,83}$", &str) && (str := str[0])))) ? (((discordMode = 0) ? webhook : bottoken) := str) : ("No valid " ((discordMode = 0) ? "Webhook URL" : "Bot Token") " found``nin Clipboard!"), "Calibri", (s = 0) ? 20 : ((StrLen(str) < 56) ? 19 : (StrLen(str) < 84) ? 17 : 13), 1, 32, ctrl_y + 3 * ((StrLen(str) >= 56) && (StrLen(str) < 84)), w-160, ctrl_h - 6 * ((StrLen(str) >= 56) && (StrLen(str) < 84)), 0, pBrush := Gdip_BrushCreateSolid((s = 0) ? 0xffff3030 : 0xffffa500), 0, 1), Gdip_DeleteBrush(pBrush)
+			Gdip_DrawOrientedString(G, (s := (((discordMode = 0) && RegExMatch(A_Clipboard, "i)https:\/\/(canary\.|ptb\.)?(discord|discordapp)\.com\/api\/webhooks\/([\d]+)\/([a-z0-9_-]+)", &str) && (str := str[0])) || ((discordMode = 1) && RegExMatch(A_Clipboard, "i)^[\w-.]{50,83}$", &str) && (str := str[0])))) ? ((((discordMode = 0) ? webhook : bottoken) := str) != "" ? "저장됨" : "미설정") : ("No valid " ((discordMode = 0) ? "Webhook URL" : "Bot Token") " found``nin Clipboard!"), "Calibri", (s = 0) ? 20 : ((StrLen(str) < 56) ? 19 : (StrLen(str) < 84) ? 17 : 13), 1, 32, ctrl_y + 3 * ((StrLen(str) >= 56) && (StrLen(str) < 84)), w-160, ctrl_h - 6 * ((StrLen(str) >= 56) && (StrLen(str) < 84)), 0, pBrush := Gdip_BrushCreateSolid((s = 0) ? 0xffff3030 : 0xffffa500), 0, 1), Gdip_DeleteBrush(pBrush)
 			UpdateLayeredWindow(hMain, hdc)
 			SetTimer nm_WebhookGUI, -1000, 1
 			(s != 0) && UpdateStr((discordMode = 0) ? "webhook" : "bottoken")
@@ -7559,21 +7425,21 @@ nm_WebhookGUI(*){
 	{
 		global
 		local v := %var%
-		IniWrite v, "settings\nm_config.ini", "Status", var
+		MacroIniWrite v, "settings\nm_config.ini", "Status", var
 		if WinExist("natro_macro.ahk ahk_class AutoHotkey")
-			PostMessage 0x5552, enum[var], v
+			MacroPost 0x5552, enum[var], v
 		if WinExist("Status.ahk ahk_class AutoHotkey")
-			PostMessage 0x5552, enum[var], v
+			MacroPost 0x5552, enum[var], v
 	}
 
 	UpdateStr(var)
 	{
 		global
-		IniWrite %var%, "settings\nm_config.ini", "Status", var
+		MacroIniWrite %var%, "settings\nm_config.ini", "Status", var
 		if WinExist("natro_macro.ahk ahk_class AutoHotkey")
-			PostMessage 0x5553, str_enum[var], 7
+			MacroPost 0x5553, str_enum[var], 7
 		if WinExist("Status.ahk ahk_class AutoHotkey")
-			PostMessage 0x5553, str_enum[var], 7
+			MacroPost 0x5553, str_enum[var], 7
 	}
 
 	ReplaceSystemCursors(IDC := "")
@@ -7626,19 +7492,19 @@ nm_WebhookGUI(*){
 ; ------------------------
 nm_guiThemeSelect(*){
 	GuiTheme := MainGui["GuiTheme"].Text
-	IniWrite GuiTheme, "settings\nm_config.ini", "Settings", "GuiTheme"
+	MacroIniWrite GuiTheme, "settings\nm_config.ini", "Settings", "GuiTheme"
 	reload
 	Sleep 10000
 }
 nm_guiTransparencySet(*){
 	global GuiTransparency
 	MainGui["GuiTransparency"].Text := GuiTransparency := MainGui["GuiTransparencyUpDown"].Value * 5
-	IniWrite GuiTransparency, "settings\nm_config.ini", "Settings", "GuiTransparency"
+	MacroIniWrite GuiTransparency, "settings\nm_config.ini", "Settings", "GuiTransparency"
 	WinSetTransparent 255-floor(GuiTransparency*2.55), MainGui
 }
 nm_AlwaysOnTop(*){
 	global
-	IniWrite (AlwaysOnTop := MainGui["AlwaysOnTop"].Value), "settings\nm_config.ini", "Settings", "AlwaysOnTop"
+	MacroIniWrite (AlwaysOnTop := MainGui["AlwaysOnTop"].Value), "settings\nm_config.ini", "Settings", "AlwaysOnTop"
 	MainGui.Opt((AlwaysOnTop ? "+" : "-") "AlwaysOnTop")
 }
 nm_HiveBees(GuiCtrl, *){
@@ -7655,7 +7521,7 @@ nm_HiveBees(GuiCtrl, *){
 	else
 	{
 		HiveBees := NewHiveBees
-		IniWrite HiveBees, "settings\nm_config.ini", "Settings", "HiveBees"
+		MacroIniWrite HiveBees, "settings\nm_config.ini", "Settings", "HiveBees"
 	}
 }
 nm_HiveBeesHelp(*){
@@ -7673,7 +7539,7 @@ nm_HiveBeesHelp(*){
 nm_AnnounceGuidWarn(GuiCtrl, *){
 	global AnnounceGuidingStar
 	if GuiCtrl.Value = 0
-		IniWrite (AnnounceGuidingStar := 0), "settings\nm_config.ini", "Settings", "AnnounceGuidingStar"
+		MacroIniWrite (AnnounceGuidingStar := 0), "settings\nm_config.ini", "Settings", "AnnounceGuidingStar"
 	else {
 		if (MsgBox("
 		(
@@ -7686,15 +7552,15 @@ nm_AnnounceGuidWarn(GuiCtrl, *){
 
 		Pressing "Cancel" will disable this feature.
 		)", "Announce Guiding Star", 0x40031)="Ok")
-			IniWrite (GuiCtrl.Value := AnnounceGuidingStar := 1), "settings\nm_config.ini", "Settings", "AnnounceGuidingStar"
+			MacroIniWrite (GuiCtrl.Value := AnnounceGuidingStar := 1), "settings\nm_config.ini", "Settings", "AnnounceGuidingStar"
 		 else 
-			IniWrite (GuiCtrl.Value := AnnounceGuidingStar := 0), "settings\nm_config.ini", "Settings", "AnnounceGuidingStar"
+			MacroIniWrite (GuiCtrl.Value := AnnounceGuidingStar := 0), "settings\nm_config.ini", "Settings", "AnnounceGuidingStar"
 	}
 }
 nm_HideErrorsWarn(GuiCtrl, *){
 	global HideErrors
 	if GuiCtrl.Value = 1 {
-		IniWrite(1, "settings\nm_config.ini", "Settings", "HideErrors")
+		MacroIniWrite(1, "settings\nm_config.ini", "Settings", "HideErrors")
 		Msgbox("The macro will now restart to apply this change.", "Restarting to apply changes", 0x40040)
 	} else {
 		if (MsgBox("
@@ -7712,7 +7578,7 @@ nm_HideErrorsWarn(GuiCtrl, *){
 
 		Pressing "Cancel" will leave this feature enabled.
 		)", "Hide Errors", 0x40031)="Ok")
-			IniWrite(0, "settings\nm_config.ini", "Settings", "HideErrors")
+			MacroIniWrite(0, "settings\nm_config.ini", "Settings", "HideErrors")
 		else {
 			GuiCtrl.Value := 1
 			return
@@ -7802,7 +7668,7 @@ nm_ResetFieldDefault(GuiCtrl, *){
 				FieldDefault[k]["turns"]:=v["turns"]
 				FieldDefault[k]["drift"]:=v["drift"]
 				for i,j in FieldDefault[k]
-					IniWrite j, "settings\field_config.ini", k, i
+					MacroIniWrite j, "settings\field_config.ini", k, i
 				MsgBox "Changed " k " field defaults back to their standard settings!", "Reset Field Defaults", 0x40040 " Owner" MainGui.Hwnd
 			}
 
@@ -7885,7 +7751,7 @@ nm_ServerLink(GuiCtrl, *){
 	success(newlink) {
 		GuiCtrl.Value := %k% := newlink
 
-		IniWrite %k%, "settings\nm_config.ini", "Settings", k
+		MacroIniWrite %k%, "settings\nm_config.ini", "Settings", k
 
 		if (k = "PrivServer") ;night announcement
 			PostSubmacroMessage("Status", 0x5553, 10, 6)
@@ -7916,7 +7782,7 @@ nm_ReconnectMethod(GuiCtrl, *){
 	i := (ReconnectMethod = "Deeplink") ? 1 : 2
 
 	MainGui["ReconnectMethod"].Text := ReconnectMethod := val[(GuiCtrl.Name = "RMRight") ? (Mod(i, l) + 1) : (Mod(l + i - 2, l) + 1)]
-	IniWrite ReconnectMethod, "settings\nm_config.ini", "Settings", "ReconnectMethod"
+	MacroIniWrite ReconnectMethod, "settings\nm_config.ini", "Settings", "ReconnectMethod"
 }
 nm_ClaimMethod(GuiCtrl, *){
 	global ClaimMethod
@@ -7940,7 +7806,7 @@ nm_ClaimMethod(GuiCtrl, *){
 	i := (ClaimMethod = "Detect") ? 1 : 2
 
 	MainGui["ClaimMethod"].Text := ClaimMethod := val[(GuiCtrl.Name = "CMRight") ? (Mod(i, l) + 1) : (Mod(l + i - 2, l) + 1)]
-	IniWrite ClaimMethod, "settings\nm_config.ini", "Settings", "ClaimMethod"
+	MacroIniWrite ClaimMethod, "settings\nm_config.ini", "Settings", "ClaimMethod"
 }
 nm_setReconnectInterval(GuiCtrl, *){
 	global ReconnectInterval
@@ -7956,7 +7822,7 @@ nm_setReconnectInterval(GuiCtrl, *){
 	else
 	{
 		ReconnectInterval := NewReconnectInterval
-		IniWrite ReconnectInterval, "settings\nm_config.ini", "Settings", "ReconnectInterval"
+		MacroIniWrite ReconnectInterval, "settings\nm_config.ini", "Settings", "ReconnectInterval"
 	}
 }
 nm_setReconnectHour(GuiCtrl, *){
@@ -7973,7 +7839,7 @@ nm_setReconnectHour(GuiCtrl, *){
 	else
 	{
 		ReconnectHour := NewReconnectHour
-		IniWrite ReconnectHour, "settings\nm_config.ini", "Settings", "ReconnectHour"
+		MacroIniWrite ReconnectHour, "settings\nm_config.ini", "Settings", "ReconnectHour"
 	}
 }
 nm_setReconnectMin(GuiCtrl, *){
@@ -7990,7 +7856,7 @@ nm_setReconnectMin(GuiCtrl, *){
 	else
 	{
 		ReconnectMin := NewReconnectMin
-		IniWrite ReconnectMin, "settings\nm_config.ini", "Settings", "ReconnectMin"
+		MacroIniWrite ReconnectMin, "settings\nm_config.ini", "Settings", "ReconnectMin"
 	}
 }
 nm_ReconnectMethodHelp(*){ ; join method information
@@ -8120,7 +7986,7 @@ nm_moveSpeed(GuiCtrl, *){
 	else
 	{
 		MoveSpeedNum := NewMoveSpeed
-		IniWrite MoveSpeedNum, "settings\nm_config.ini", "Settings", "MoveSpeedNum"
+		MacroIniWrite MoveSpeedNum, "settings\nm_config.ini", "Settings", "MoveSpeedNum"
 	}
 }
 nm_NewWalkHelp(*){ ; movespeed correction information
@@ -8143,7 +8009,7 @@ nm_MoveMethod(GuiCtrl, *){
 	i := (MoveMethod = "Walk") ? 1 : 2
 
 	MainGui["MoveMethod"].Text := MoveMethod := val[(GuiCtrl.Name = "MMRight") ? (Mod(i, l) + 1) : (Mod(l + i - 2, l) + 1)]
-	IniWrite MoveMethod, "settings\nm_config.ini", "Settings", "MoveMethod"
+	MacroIniWrite MoveMethod, "settings\nm_config.ini", "Settings", "MoveMethod"
 }
 nm_SprinklerType(GuiCtrl, *){
 	global SprinklerType
@@ -8166,7 +8032,7 @@ nm_SprinklerType(GuiCtrl, *){
 	}
 
 	MainGui["SprinklerType"].Text := SprinklerType := val[(GuiCtrl.Name = "STRight") ? (Mod(i, l) + 1) : (Mod(l + i - 2, l) + 1)]
-	IniWrite SprinklerType, "settings\nm_config.ini", "Settings", "SprinklerType"
+	MacroIniWrite SprinklerType, "settings\nm_config.ini", "Settings", "SprinklerType"
 }
 nm_ConvertBalloon(GuiCtrl, *){
 	global ConvertBalloon
@@ -8176,7 +8042,7 @@ nm_ConvertBalloon(GuiCtrl, *){
 
 	MainGui["ConvertBalloon"].Text := ConvertBalloon := val[(GuiCtrl.Name = "CBRight") ? (Mod(i, l) + 1) : (Mod(l + i - 2, l) + 1)]
 	MainGui["ConvertMins"].Enabled := (ConvertBalloon = "Every")
-	IniWrite ConvertBalloon, "settings\nm_config.ini", "Settings", "ConvertBalloon"
+	MacroIniWrite ConvertBalloon, "settings\nm_config.ini", "Settings", "ConvertBalloon"
 }
 nm_ReleaseChannel(GuiCtrl, *){
 	global ReleaseChannel
@@ -8200,7 +8066,7 @@ nm_ReleaseChannel(GuiCtrl, *){
 	i := (ReleaseChannel = "Stable") ? 1 : 2
 
 	MainGui["ReleaseChannel"].Text := ReleaseChannel := val[(GuiCtrl.Name = "RCRight") ? (Mod(i, l) + 1) : (Mod(l + i - 2, l) + 1)]
-	IniWrite ReleaseChannel, "settings\nm_config.ini", "Settings", "ReleaseChannel"
+	MacroIniWrite ReleaseChannel, "settings\nm_config.ini", "Settings", "ReleaseChannel"
 }
 
 ; MISC TAB
@@ -8220,6 +8086,8 @@ nm_BitterberryFeeder(*)
 	#SingleInstance Force
 
 	#Include "%A_ScriptDir%\lib"
+#Include "MacroConfig.ahk"
+#Include "MacroIpc.ahk"
 	#Include "Gdip_All.ahk"
 	#Include "Gdip_ImageSearch.ahk"
 	#Include "Roblox.ahk"
@@ -8369,6 +8237,8 @@ nm_BasicEggHatcher(*)
 	#SingleInstance Force
 
 	#Include "%A_ScriptDir%\lib"
+#Include "MacroConfig.ahk"
+#Include "MacroIpc.ahk"
 	#Include "Gdip_All.ahk"
 	#Include "Gdip_ImageSearch.ahk"
 	#Include "Roblox.ahk"
@@ -8717,13 +8587,13 @@ nm_AutoClickerButton(*)
 }
 nm_ClickMode(*){
 	global
-	IniWrite (ClickMode := AutoClickerGui["ClickMode"].Value), "settings\nm_config.ini", "Settings", "ClickMode"
+	MacroIniWrite (ClickMode := AutoClickerGui["ClickMode"].Value), "settings\nm_config.ini", "Settings", "ClickMode"
 	AutoClickerGui["ClickCount"].Enabled := AutoClickerGui["ClickCountEdit"].Enabled := ClickMode
 }
 nm_saveKeyDelay(*){
 	global
 	KeyDelay := MainGui["KeyDelay"].Value
-	IniWrite KeyDelay, "settings\nm_config.ini", "Settings", "KeyDelay"
+	MacroIniWrite KeyDelay, "settings\nm_config.ini", "Settings", "KeyDelay"
 }
 nm_HotkeyGUI(*){
 	global
@@ -8769,12 +8639,12 @@ nm_ResetHotkeys(*){
 		Hotkey TimersHotkey, timers, "Off"
 		Hotkey DebugHotkey, nm_copyDebugLog, "Off"
 	}
-	IniWrite (StartHotkey := "F1"), "settings\nm_config.ini", "Settings", "StartHotkey"
-	IniWrite (PauseHotkey := "F2"), "settings\nm_config.ini", "Settings", "PauseHotkey"
-	IniWrite (StopHotkey := "F3"), "settings\nm_config.ini", "Settings", "StopHotkey"
-	IniWrite (AutoClickerHotkey := "F4"), "settings\nm_config.ini", "Settings", "AutoClickerHotkey"
-	IniWrite (TimersHotkey := "F5"), "settings\nm_config.ini", "Settings", "TimersHotkey"
-	IniWrite (DebugHotkey := "F6"), "settings\nm_config.ini", "Settings", "DebugHotkey"
+	MacroIniWrite (StartHotkey := "F1"), "settings\nm_config.ini", "Settings", "StartHotkey"
+	MacroIniWrite (PauseHotkey := "F2"), "settings\nm_config.ini", "Settings", "PauseHotkey"
+	MacroIniWrite (StopHotkey := "F3"), "settings\nm_config.ini", "Settings", "StopHotkey"
+	MacroIniWrite (AutoClickerHotkey := "F4"), "settings\nm_config.ini", "Settings", "AutoClickerHotkey"
+	MacroIniWrite (TimersHotkey := "F5"), "settings\nm_config.ini", "Settings", "TimersHotkey"
+	MacroIniWrite (DebugHotkey := "F6"), "settings\nm_config.ini", "Settings", "DebugHotkey"
 	HotkeyGui["StartHotkeyEdit"].Value := "F1"
 	HotkeyGui["PauseHotkeyEdit"].Value := "F2"
 	HotkeyGui["StopHotkeyEdit"].Value := "F3"
@@ -8823,7 +8693,7 @@ nm_saveHotkey(GuiCtrl, *){
 		{
 			l := StrReplace(v, "Hotkey")
 			try Hotkey %v%, (l = "Pause") ? nm_Pause : (l = "Debug") ? nm_copyDebugLog : %l%, "Off"
-			IniWrite (%v% := %k%), "settings\nm_config.ini", "Settings", v
+			MacroIniWrite (%v% := %k%), "settings\nm_config.ini", "Settings", v
 			if l != "Debug"
 				MainGui[l "Button"].Text := ((l = "Timers") ? " Show " : (l = "AutoClicker") ? "" : " ") l " (" %v% ")"
 			try Hotkey %v%, (l = "Pause") ? nm_Pause : (l = "Debug") ? nm_copyDebugLog : %l%, (v = "AutoClickerHotkey") ? "On T2" : "On"
@@ -8847,7 +8717,7 @@ nm_DebugLogGUI(*){
 }
 nm_DebugLogCheck(*){
 	global
-	IniWrite (DebugLogEnabled := DebugLogGui["DebugLogEnabled"].Value), "settings\nm_config.ini", "Status", "DebugLogEnabled"
+	MacroIniWrite (DebugLogEnabled := DebugLogGui["DebugLogEnabled"].Value), "settings\nm_config.ini", "Status", "DebugLogEnabled"
 	PostSubmacroMessage("Status", 0x5552, 222, DebugLogEnabled)
 }
 nm_AutoStartManager(*){
@@ -8997,7 +8867,7 @@ nm_NightAnnouncementCheck(*){
 	global NightAnnouncementCheck, NightGui
 	NightAnnouncementCheck := NightGui["NightAnnouncementCheck"].Value
 	PostSubmacroMessage("Status", 0x5552, 220, NightAnnouncementCheck)
-	IniWrite NightAnnouncementCheck, "settings\nm_config.ini", "Status", "NightAnnouncementCheck"
+	MacroIniWrite NightAnnouncementCheck, "settings\nm_config.ini", "Status", "NightAnnouncementCheck"
 	NightGui["NightAnnouncementName"].Enabled := NightGui["NightAnnouncementPingID"].Enabled := NightGui["NightAnnouncementWebhook"].Enabled := NightAnnouncementCheck
 }
 nm_saveNightAnnouncementName(GuiCtrl, *){
@@ -9014,12 +8884,12 @@ nm_saveNightAnnouncementName(GuiCtrl, *){
 	else
 	{
 		NightAnnouncementName := NewNightAnnouncementName
-		IniWrite NightAnnouncementName, "settings\nm_config.ini", "Status", "NightAnnouncementName"
+		MacroIniWrite NightAnnouncementName, "settings\nm_config.ini", "Status", "NightAnnouncementName"
 		PostSubmacroMessage("Status", 0x5553, 48, 7)
 	}
 
 	;enum
-	IniWrite NightAnnouncementName, "settings\nm_config.ini", "Status", "NightAnnouncementName"
+	MacroIniWrite NightAnnouncementName, "settings\nm_config.ini", "Status", "NightAnnouncementName"
 }
 nm_saveNightAnnouncementPingID(GuiCtrl, *){
 	global NightAnnouncementPingID
@@ -9029,7 +8899,7 @@ nm_saveNightAnnouncementPingID(GuiCtrl, *){
 	if (NewNightAnnouncementPingID ~= "i)^&?[0-9]*$")
 	{
 		NightAnnouncementPingID := NewNightAnnouncementPingID
-		IniWrite NightAnnouncementPingID, "settings\nm_config.ini", "Status", "NightAnnouncementPingID"
+		MacroIniWrite NightAnnouncementPingID, "settings\nm_config.ini", "Status", "NightAnnouncementPingID"
 		PostSubmacroMessage("Status", 0x5553, 49, 7)
 	}
 	else
@@ -9048,7 +8918,7 @@ nm_saveNightAnnouncementWebhook(GuiCtrl, *){
 	if ((StrLen(str) = 0) || IsObject(NewNightAnnouncementWebhook))
 	{
 		NightAnnouncementWebhook := IsObject(NewNightAnnouncementWebhook) ? NewNightAnnouncementWebhook[0] : ""
-		IniWrite NightAnnouncementWebhook, "settings\nm_config.ini", "Status", "NightAnnouncementWebhook"
+		MacroIniWrite NightAnnouncementWebhook, "settings\nm_config.ini", "Status", "NightAnnouncementWebhook"
 		PostSubmacroMessage("Status", 0x5553, 50, 7)
 	}
 	else
@@ -9383,20 +9253,20 @@ blc_mutations(*) {
 				ReplaceSystemCursors()	
 				Msgbox("This feature allows you to roll royal jellies until you obtain your specified bees and/or mutations!``n``nTo use:``n- Select the bees and mutations you want``n- Make sure your in-game Auto-Jelly settings are right``n- Put a neonberry on the bee you want to change (if trying ``n  to obtain a mutated bee) ``n- Use one royal jelly on the bee and click Yes``n- Click on Roll.``n``nTo stop: ``n- Press the escape key``n``nAdditional options:``n- Stop on Gifteds stops on any gifted bee, ``n  ignoring the mutation and your bee selection``n- Stop on Mythics stops on any mythic bee, ``n  ignoring the mutation and your bee selection", "Auto-Jelly Help", "0x40040")
 			case "selectAll":
-				IniWrite(%mgui[ctrl].name% ^= 1, ".\settings\mutations.ini", "bees", mgui[ctrl].name)
+				MacroIniWrite(%mgui[ctrl].name% ^= 1, ".\settings\mutations.ini", "bees", mgui[ctrl].name)
 			case "Bomber", "Brave", "Bumble", "Cool", "Hasty", "Looker", "Rad", "Rascal", "Stubborn", "Bubble", "Bucko", "Commander", "Demo", "Exhausted", "Fire", "Frosty", "Honey", "Rage", "Riley":
 				if !selectAll
-					IniWrite(%mgui[ctrl].name% ^= 1, ".\settings\mutations.ini", "bees", mgui[ctrl].name)
+					MacroIniWrite(%mgui[ctrl].name% ^= 1, ".\settings\mutations.ini", "bees", mgui[ctrl].name)
 			case "Shocked", "Baby", "Carpenter", "Demon", "Diamond", "Lion", "Music", "Ninja", "Shy", "Buoyant", "Fuzzy", "Precise", "Spicy", "Tadpole", "Vector":
 				if !selectAll
-					IniWrite(%mgui[ctrl].name% ^= 1, ".\settings\mutations.ini", "bees", mgui[ctrl].name)
+					MacroIniWrite(%mgui[ctrl].name% ^= 1, ".\settings\mutations.ini", "bees", mgui[ctrl].name)
 			case "giftedStop", "mythicStop":
-				IniWrite(%mgui[ctrl].name% ^= 1, ".\settings\mutations.ini", "extrasettings", mgui[ctrl].name)
+				MacroIniWrite(%mgui[ctrl].name% ^= 1, ".\settings\mutations.ini", "extrasettings", mgui[ctrl].name)
 			case "mutations":
-				IniWrite(%mgui[ctrl].name% ^= 1, ".\settings\mutations.ini", "mutations", mgui[ctrl].name)
+				MacroIniWrite(%mgui[ctrl].name% ^= 1, ".\settings\mutations.ini", "mutations", mgui[ctrl].name)
 			default:
 				if mutations
-					IniWrite(%mgui[ctrl].name% ^= 1, ".\settings\mutations.ini", "mutations", mgui[ctrl].name)
+					MacroIniWrite(%mgui[ctrl].name% ^= 1, ".\settings\mutations.ini", "mutations", mgui[ctrl].name)
 		}
 		DrawGUI()
 	}
@@ -9564,8 +9434,8 @@ blc_mutations(*) {
 			mgui.getPos(&xp, &yp)
 			if !(xp < 0) && !(xp > A_ScreenWidth) && !(yp < 0) && !(yp > A_ScreenHeight)
 				xPos := xp, yPos := yp
-			IniWrite(xpos, ".\settings\mutations.ini", "GUI", "xpos")
-			IniWrite(ypos, ".\settings\mutations.ini", "GUI", "ypos")
+			MacroIniWrite(xpos, ".\settings\mutations.ini", "GUI", "xpos")
+			MacroIniWrite(ypos, ".\settings\mutations.ini", "GUI", "ypos")
 		}
 	}
 	HBitmapToRandomAccessStream(hBitmap) {
@@ -10022,7 +9892,7 @@ nm_AdvancedGUI(init:=0){
 	if (init = 1)
 	{
 		TabCtrl.Choose("Advanced")
-		IniWrite (BuffDetectReset := 1), "settings\nm_config.ini", "Settings", "BuffDetectReset"
+		MacroIniWrite (BuffDetectReset := 1), "settings\nm_config.ini", "Settings", "BuffDetectReset"
 		MsgBox "
 		(
 		You have enabled Advanced Settings!
@@ -10326,11 +10196,11 @@ nm_priorityListGui(*) {
 	}
 	UpdateInt(name, value)
 	{
-		IniWrite value, "settings\nm_config.ini", "settings", name
+		MacroIniWrite value, "settings\nm_config.ini", "settings", name
 		if WinExist("natro_macro.ahk ahk_class AutoHotkey")
-			PostMessage 0x5552, 366, value
+			MacroPost 0x5552, 366, value
 		if WinExist("Status.ahk ahk_class AutoHotkey")
-			PostMessage 0x5552, 366, value
+			MacroPost 0x5552, 366, value
 	}
 
 	ExitFunc(*)
@@ -10582,6 +10452,8 @@ nm_Start(){
 ; FUNCTIONS
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 #Include "%A_ScriptDir%\..\lib"
+#Include "MacroConfig.ahk"
+#Include "MacroIpc.ahk"
 #Include "nm_OpenMenu.ahk"
 #Include "nm_InventorySearch.ahk"
 ;interrupts
@@ -10734,13 +10606,13 @@ nm_setStatus(newState:=0, newObjective:=0){
 		if (num != status_number) {
 			status_number := num
 			if WinExist("StatMonitor.ahk ahk_class AutoHotkey")
-				try PostMessage 0x5554, status_number, 60 * A_Min + A_Sec
+				try MacroPost 0x5554, status_number, 60 * A_Min + A_Sec
 			if WinExist("background.ahk ahk_class AutoHotkey")
-				try PostMessage 0x5555, status_number, nowUnix()
+				try MacroPost 0x5555, status_number, nowUnix()
 		}
 	}
 	if WinExist("Status.ahk ahk_class AutoHotkey")
-		try SendMessage 0xC2, 0, StrPtr("[" A_MM "/" A_DD "][" A_Hour ":" A_Min ":" A_Sec "] " stateString)
+		try MacroIpcText(0x101, "[" A_MM "/" A_DD "][" A_Hour ":" A_Min ":" A_Sec "] " stateString, "Status.ahk ahk_class AutoHotkey")
 	DetectHiddenWindows 0
 }
 nm_updateAction(action){
@@ -10821,7 +10693,7 @@ nm_PlanterTimeUpdate(FieldName, SetStatus := 1)
 					if (Abs(PlanterBarProgress - CurrentPlanterBarProgress) <= 0.10)
 					{
 						PlanterHarvestTime%i% := nowUnix() + Round((1 - PlanterBarProgress) * PlanterGrowTime * 3600)
-						IniWrite PlanterHarvestTime%i%, "settings\nm_config.ini", "Planters", "PlanterHarvestTime" i
+						MacroIniWrite PlanterHarvestTime%i%, "settings\nm_config.ini", "Planters", "PlanterHarvestTime" i
 						(SetStatus) && nm_setStatus("Detected", PlanterName%i% "`nField: " FieldName " - Est. Progress: " Round(PlanterBarProgress*100) "%")
 						;NewPlanterBarProgress := PlanterBarProgress  ; variable only needed here for testing status update
 						break
@@ -10845,7 +10717,7 @@ nm_PlanterTimeUpdate(FieldName, SetStatus := 1)
 							PlanterBarProgress := (NewPlanterBarProgress + PlanterBarProgress) / 2
 
 							PlanterHarvestTime%i% := nowUnix() + Round((1 - PlanterBarProgress) * PlanterGrowTime * 3600)
-							IniWrite PlanterHarvestTime%i%, "settings\nm_config.ini", "Planters", "PlanterHarvestTime" i
+							MacroIniWrite PlanterHarvestTime%i%, "settings\nm_config.ini", "Planters", "PlanterHarvestTime" i
 							(SetStatus) && nm_setStatus("Detected", PlanterName%i% "`nField: " FieldName " - Est. Progress: " Round(PlanterBarProgress*100) "%")
 							break
 						}
@@ -11004,7 +10876,7 @@ nm_KillTimeEstimation(bossName, bossTimer)
 					)
 				)
 			}
-			IniWrite lastHealth, "settings\nm_config.ini", "Collect", "Input" bossName "Health"
+			MacroIniWrite lastHealth, "settings\nm_config.ini", "Collect", "Input" bossName "Health"
 			bosses[bossName "Health"] := lastHealth
 		}
 		else
@@ -11023,27 +10895,43 @@ nm_imgSearch(fileName,v,aim := "full", trans:="none"){
 	yi:=(aim="low") ? windowHeight//2 : (aim="actionbar") ? (windowHeight//4)*3 : (aim="center") ? windowHeight//4 : (aim="lowright") ? windowHeight//2 : (aim="quest") ? 150 : 0
 	ww:=(aim="actionbar") ? xi*3 : (aim="highleft") ? windowWidth//2 : (aim="left") ? windowWidth//2 : (aim="center") ? xi*3 : (aim="quest" || aim="questbrown") ? 310 : windowWidth
 	wh:=(aim="high") ? windowHeight//2 : (aim="highright") ? windowHeight//2 : (aim="highleft") ? windowHeight//2 : (aim="buff") ? 150 : (aim="abovebuff") ? 30 : (aim="center") ? yi*3 : (aim="quest") ? Max(560, windowHeight-100) : (aim="questbrown") ? windowHeight//2 : windowHeight
-	if DirExist(A_WorkingDir "\nm_image_assets")
-	{
-		try result := ImageSearch(&FoundX, &FoundY, windowX + xi, windowY + yi, windowX + ww, windowY + wh, "*" v ((trans != "none") ? (" *Trans" trans) : "") " " A_WorkingDir "\nm_image_assets\" fileName)
-		catch {
-			nm_setStatus("Error", "Image file " filename " was not found in:`n" A_WorkingDir "\nm_image_assets\" fileName)
-			Sleep 5000
-			ProcessClose DllCall("GetCurrentProcessId")
-		}
-		if (result = 1)
-			return [0,FoundX-windowX,FoundY-windowY]
-		else
-			return [1, 0, 0]
-	} else {
-		MsgBox "Folder location cannot be found:`n" A_WorkingDir "\nm_image_assets\"
-		return [3, 0, 0]
-	}
+	if !windowWidth || !windowHeight
+		return [1, 0, 0]
+	width := Min(ww+1, windowWidth) - xi, height := Min(wh+1, windowHeight) - yi
+	if width < 1 || height < 1
+		return [1, 0, 0]
+	bitmap := Gdip_BitmapFromScreen((windowX+xi) "|" (windowY+yi) "|" width "|" height)
+	if !bitmap
+		return [1, 0, 0]
+	try return nm_FindAssetInFrame(bitmap, fileName, v, xi, yi, trans)
+	finally Gdip_DisposeImage(bitmap)
 }
+
+nm_FindAssetInFrame(bitmap, fileName, variation, xOffset := 0, yOffset := 0, trans := "none") {
+	static templates := Map(), missing := Map()
+	if !templates.Has(fileName) {
+		if missing.Has(fileName) && A_TickCount - missing[fileName] < 10000
+			return [1, 0, 0]
+		needle := Gdip_CreateBitmapFromFile(A_WorkingDir "\nm_image_assets\" fileName)
+		if !needle {
+			if !missing.Has(fileName)
+				nm_setStatus("Error", "Unable to load image asset " fileName)
+			missing[fileName] := A_TickCount
+			return [1, 0, 0]
+		}
+		templates[fileName] := needle
+	}
+	color := trans = "none" ? "" : IsNumber(trans) ? Number(trans) : "0x" trans
+	if (Gdip_ImageSearch(bitmap, templates[fileName], &point := "",,,,,variation,color,5) != 1)
+		return [1, 0, 0]
+	coords := StrSplit(point, ",")
+	return [0, xOffset+coords[1], yOffset+coords[2]]
+}
+
 PostSubmacroMessage(submacro, args*){
 	DetectHiddenWindows 1
 	if WinExist(submacro ".ahk ahk_class AutoHotkey")
-		try PostMessage(args*)
+		try MacroPost(args*)
 	DetectHiddenWindows 0
 }
 nm_Reset(checkAll:=1, wait:=2000, convert:=1, force:=0){
@@ -11074,7 +10962,13 @@ nm_Reset(checkAll:=1, wait:=2000, convert:=1, force:=0){
 	if(force=1) {
 		HiveConfirmed:=0
 	}
+	hiveDeadline := A_TickCount + 90000
 	while (!HiveConfirmed) {
+		if (A_Index > 11 || A_TickCount >= hiveDeadline) {
+			nm_setStatus("Error", "Hive recovery stopped. Check hive slot, camera, and Roblox HUD.")
+			stop()
+			return false
+		}
 		;failsafe game frozen
 		if(Mod(A_Index, 10) = 0) {
 			nm_setStatus("Closing", "and Re-Open Roblox")
@@ -11496,7 +11390,7 @@ nm_FindItem(chosenItem, *) {
 	ActivateRoblox()
 	if (nm_OpenMenu("itemmenu") = 0) {
 		if WinExist("Status.ahk ahk_class AutoHotkey")
-			SendMessage 0x5559,, 2
+			MacroSend 0x5559,, 2
 		DetectHiddenWindows 0
 		nm_setShiftLock(Prev_ShiftLock)
 		return 0
@@ -11521,9 +11415,9 @@ nm_FindItem(chosenItem, *) {
 	}
 	DetectHiddenWindows 1
 	if !itemCoords
-		WinExist("Status.ahk ahk_class AutoHotkey") ? SendMessage(0x5559, 0, 1, , , , , , 2000) : ""
+		WinExist("Status.ahk ahk_class AutoHotkey") ? MacroSend(0x5559, 0, 1, , , , , , 2000) : ""
 	else
-		WinExist("Status.ahk ahk_class AutoHotkey") ? SendMessage(0x5559, StrSplit(itemCoords,",")[2]+windowY+140, , , , , , , 2000) : ""
+		WinExist("Status.ahk ahk_class AutoHotkey") ? MacroSend(0x5559, StrSplit(itemCoords,",")[2]+windowY+140, , , , , , , 2000) : ""
 	sleep 1000
 	DetectHiddenWindows 0
 	nm_OpenMenu()
@@ -11783,7 +11677,7 @@ nm_Blender(){
 					Click
 					break
 				} else if (BlenderEnd && Gdip_ImageSearch(BlenderSS, bitmaps["EndCraftR"], , , , , , 3, , 6) > 0) {
-					IniWrite 0, "settings\nm_config.ini", "Blender", "BlenderEnd"
+					MacroIniWrite 0, "settings\nm_config.ini", "Blender", "BlenderEnd"
 					BlenderEnd := 0
 					MouseMove windowX+windowWidth//2 - 120, windowY+Floor(0.48*windowHeight) + 120 ; close red craft button
 					Sleep 150
@@ -11812,10 +11706,10 @@ nm_Blender(){
 						if (Gdip_ImageSearch(BlenderSS, bitmaps["NoItems"], , , , , , 2) > 0) {
 							BlenderItem%BlenderRot% := "None", BlenderAmount%BlenderRot% := 0, BlenderIndex%BlenderRot% := 1, BlenderTime%BlenderRot% := 0
 
-							IniWrite "None", "settings\nm_config.ini", "Blender", "BlenderItem" BlenderRot
-							IniWrite 0, "settings\nm_config.ini", "Blender", "BlenderAmount" BlenderRot
-							IniWrite 1, "settings\nm_config.ini", "Blender", "BlenderIndex" BlenderRot
-							IniWrite 0, "settings\nm_config.ini", "Blender", "BlenderTime" BlenderRot
+							MacroIniWrite "None", "settings\nm_config.ini", "Blender", "BlenderItem" BlenderRot
+							MacroIniWrite 0, "settings\nm_config.ini", "Blender", "BlenderAmount" BlenderRot
+							MacroIniWrite 1, "settings\nm_config.ini", "Blender", "BlenderIndex" BlenderRot
+							MacroIniWrite 0, "settings\nm_config.ini", "Blender", "BlenderTime" BlenderRot
 
 							MainGui["BlenderAdd" BlenderRot].Text := ((BlenderItem%BlenderRot% = "None" || BlenderItem%BlenderRot% = "") ? "Add" : "Clear")
 							MainGui["BlenderData" BlenderRot].Text := "(" BlenderAmount%BlenderRot% ") [" ((BlenderIndex%BlenderRot% = "Infinite") ? "∞" : BlenderIndex%BlenderRot%) "]"
@@ -11839,7 +11733,7 @@ nm_Blender(){
 							Sleep 30
 						}
 						Sleep 200
-						IniWrite 0, "settings\nm_config.ini", "Blender", "BlenderCount" LastBlenderRot ; reset GUI counter
+						MacroIniWrite 0, "settings\nm_config.ini", "Blender", "BlenderCount" LastBlenderRot ; reset GUI counter
 
 						nm_setStatus("Collected", "Blender")
 
@@ -11848,7 +11742,7 @@ nm_Blender(){
 						TempBlenderRot := BlenderRot ; save a temporary rotation holder
 
 						BlenderTime%TempBlenderRot% := BlenderTime%TempBlenderRot% + nowUnix() ;add nowunix for time after temporoary varible has been created
-						IniWrite BlenderTime%TempBlenderRot%, "settings\nm_config.ini", "Blender", "BlenderTime" TempBlenderRot ; save timer to config
+						MacroIniWrite BlenderTime%TempBlenderRot%, "settings\nm_config.ini", "Blender", "BlenderTime" TempBlenderRot ; save timer to config
 
 						loop {
 							TempBlenderRot := Mod(TempBlenderRot, 3) + 1
@@ -11859,18 +11753,18 @@ nm_Blender(){
 								BlenderTime%TempBlenderRot% := (BlenderAmount%TempBlenderRot% * 300) + BlenderTimeTemp ;add previous time to this one after to show time until its done
 								BlenderTimeTemp := BlenderTime%TempBlenderRot% ;create a new temp for next
 								BlenderTime%TempBlenderRot% := BlenderTime%TempBlenderRot% + nowUnix() ;add now unix to it for the counter
-								IniWrite BlenderTime%TempBlenderRot%, "settings\nm_config.ini", "Blender", "BlenderTime" TempBlenderRot ;save the value to the config for GUI use and Remote control
+								MacroIniWrite BlenderTime%TempBlenderRot%, "settings\nm_config.ini", "Blender", "BlenderTime" TempBlenderRot ;save the value to the config for GUI use and Remote control
 							}
 						}
 						TimerInterval := BlenderAmount%BlenderRot% * 300 ;set up time
-						IniWrite BlenderRot, "settings\nm_config.ini", "Blender", "LastBlenderRot" ; define this for GUI and to reset counter as used above
+						MacroIniWrite BlenderRot, "settings\nm_config.ini", "Blender", "LastBlenderRot" ; define this for GUI and to reset counter as used above
 
 						BlenderRot := Mod(BlenderRot, 3) + 1
 						nm_BlenderRotation()
 						if (BlenderIndex%BlenderRot% != "Infinite") {
 							BlenderIndex%BlenderRot%-- ;subtract from blenderindex for looping only if its a number
 							MainGui["BlenderData" BlenderRot].Text := "(" BlenderAmount%BlenderRot% ") [" ((BlenderIndex%BlenderRot% = "Infinite") ? "∞" : BlenderIndex%BlenderRot%) "]"
-							IniWrite BlenderIndex%BlenderRot%, "settings\nm_config.ini", "Blender", "BlenderIndex" BlenderRot
+							MacroIniWrite BlenderIndex%BlenderRot%, "settings\nm_config.ini", "Blender", "BlenderIndex" BlenderRot
 						}
 						Sleep 100
 						MouseMove windowX+windowWidth//2 + 70, windowY+Floor(0.48*windowHeight) + 130 ;Click Confirm
@@ -11899,7 +11793,7 @@ nm_Blender(){
 								TempBlenderRot := BlenderRot ; save a temporary rotation holder
 
 								BlenderTime%TempBlenderRot% := BlenderTime%TempBlenderRot% + nowUnix() ;add nowunix for time after temporoary varible has been created
-								IniWrite BlenderTime%TempBlenderRot%, "settings\nm_config.ini", "Blender", "BlenderTime" TempBlenderRot ; save timer to config
+								MacroIniWrite BlenderTime%TempBlenderRot%, "settings\nm_config.ini", "Blender", "BlenderTime" TempBlenderRot ; save timer to config
 
 								loop {
 									TempBlenderRot := Mod(TempBlenderRot, 3) + 1
@@ -11910,7 +11804,7 @@ nm_Blender(){
 										BlenderTime%TempBlenderRot% := (BlenderAmount%TempBlenderRot% * 300) + BlenderTimeTemp ;add previous time to this one after to show time until its done
 										BlenderTimeTemp := BlenderTime%TempBlenderRot% ;create a new temp for next
 										BlenderTime%TempBlenderRot% := BlenderTime%TempBlenderRot% + nowUnix() ;add now unix to it for the counter
-										IniWrite BlenderTime%TempBlenderRot%, "settings\nm_config.ini", "Blender", "BlenderTime" TempBlenderRot ;save the value to the config for GUI use and Remote control
+										MacroIniWrite BlenderTime%TempBlenderRot%, "settings\nm_config.ini", "Blender", "BlenderTime" TempBlenderRot ;save the value to the config for GUI use and Remote control
 									}
 								}
 							}
@@ -11920,9 +11814,9 @@ nm_Blender(){
 				}
 			}
 		}
-		IniWrite TimerInterval, "settings\nm_config.ini", "Blender", "TimerInterval"
-		IniWrite BlenderRot, "settings\nm_config.ini", "Blender", "BlenderRot"
-		IniWrite BlenderIndex%BlenderRot%, "settings\nm_config.ini", "Blender", "BlenderIndex" BlenderRot
+		MacroIniWrite TimerInterval, "settings\nm_config.ini", "Blender", "TimerInterval"
+		MacroIniWrite BlenderRot, "settings\nm_config.ini", "Blender", "BlenderRot"
+		MacroIniWrite BlenderIndex%BlenderRot%, "settings\nm_config.ini", "Blender", "BlenderIndex" BlenderRot
 	}
 }
 nm_BlenderRotation() {
@@ -11930,14 +11824,14 @@ nm_BlenderRotation() {
 	loop {
 		if ((BlenderIndex%BlenderRot% = "Infinite" || BlenderIndex%BlenderRot% > 0) && (BlenderItem%BlenderRot% != "None" && BlenderItem%BlenderRot% != "")) {
 			BlenderCheck := 1
-			IniWrite BlenderCheck, "settings\nm_config.ini", "Blender", "BlenderCheck"
+			MacroIniWrite BlenderCheck, "settings\nm_config.ini", "Blender", "BlenderCheck"
 			break
 		} else {
 			BlenderRot := Mod(BlenderRot, 3) + 1
 			if (A_Index = 4) {
 				if (BlenderCheck) {
 					BlenderCheck := 0
-					IniWrite BlenderCheck, "settings\nm_config.ini", "Blender", "BlenderCheck"
+					MacroIniWrite BlenderCheck, "settings\nm_config.ini", "Blender", "BlenderCheck"
 					nm_setStatus("Confirmed", "No more items to rotate through. Turning blender off")
 				}
 				break
@@ -12085,7 +11979,7 @@ nm_Ant() { ;collect Ant Pass then do Challenge
 
 	updateConfig() {
 		LastAntPass:=nowUnix()
-		IniWrite LastAntPass, "settings\nm_config.ini", "Collect", "LastAntPass"
+		MacroIniWrite LastAntPass, "settings\nm_config.ini", "Collect", "LastAntPass"
 	}
 }
 nm_RoboPass(){
@@ -12134,52 +12028,56 @@ nm_RoboPass(){
 
 	updateConfig() {
 		LastRoboPass:=nowUnix()
-		IniWrite LastRoboPass, "settings\nm_config.ini", "Collect", "LastRoboPass"
+		MacroIniWrite LastRoboPass, "settings\nm_config.ini", "Collect", "LastRoboPass"
 	}
 }
 nm_CollectMachine(name, destination, period, &last, configKey, rewardDelay := 500, linger := 0) {
-	hwnd := GetRobloxHWND()
-	offsetY := GetYOffset(hwnd)
-	GetRobloxClientPos(hwnd)
 	nm_updateAction("Collect")
-
-	Loop 2 {
-		nm_Reset()
-		nm_setStatus("Traveling", name ((A_Index > 1) ? " (Attempt 2)" : ""))
-		nm_gotoCollect(destination)
-		outcome := nm_ClaimTimedMachine(hwnd, offsetY, name, period, rewardDelay)
-		if outcome >= 0
-			break
-	}
+	nm_Reset()
+	nm_setStatus("Traveling", name)
+	nm_gotoCollect(destination)
+	hwnd := GetRobloxHWND()
+	outcome := nm_ClaimTimedMachine(hwnd, GetYOffset(hwnd), name, period, rewardDelay)
 	if outcome = 0 && linger
 		Sleep linger
 	last := nm_MachineLastVisit(period, outcome)
-	IniWrite last, "settings\nm_config.ini", "Collect", configKey
+	MacroIniWrite last, "settings\nm_config.ini", "Collect", configKey
 	return outcome >= 0
 }
 
 nm_ClaimTimedMachine(hwnd, offsetY, name, period, rewardDelay := 500) {
 	global SC_E
-	if (nm_imgSearch("e_button.png", 30, "high")[1] = 0) {
-		SendInput "{" SC_E " down}"
-		Sleep 100
-		SendInput "{" SC_E " up}"
-		Sleep rewardDelay
+	if !hwnd || !WinActive("ahk_id " hwnd)
+		return -1
+	if (nm_imgSearch("e_button.png", 30, "high")[1] != 0) {
+		remaining := nm_ReadMachineCooldown(hwnd, offsetY, name, period)
+		if remaining {
+			nm_setStatus("Detected", name " on cooldown (" DurationFromSeconds(remaining) ")")
+			return remaining
+		}
+		nm_setStatus("Warning", name " interaction prompt not found")
+		return -1
+	}
+	SendInput "{" SC_E " down}"
+	try Sleep 100
+	finally SendInput "{" SC_E " up}"
+	Sleep rewardDelay
+	remaining := nm_ReadMachineCooldown(hwnd, offsetY, name, period)
+	if remaining >= period - 15 {
 		nm_setStatus("Collected", name)
 		return 0
 	}
-	remaining := nm_ReadMachineCooldown(hwnd, offsetY, name, period)
 	if remaining {
 		nm_setStatus("Detected", name " on cooldown (" DurationFromSeconds(remaining) ")")
 		return remaining
 	}
-	return -1
+	nm_setStatus("Warning", name " reward could not be confirmed")
+	return -2
 }
 
 nm_MachineLastVisit(period, outcome) {
-	; Callers add the usual period to Last*. Store a time that makes
-	; the next visit follow the observed timer with a short margin.
-	return nowUnix() + (outcome > 0 ? outcome+2-period : 0)
+	delay := outcome > 0 ? outcome+2 : outcome = 0 ? period : Min(period, 180)
+	return nowUnix() + delay - period
 }
 
 nm_ReadMachineCooldown(hwnd, offsetY, name, period) {
@@ -12290,11 +12188,10 @@ nm_GlueDis(){
 			nm_endWalk()
 			Sleep 500
 			outcome := nm_ClaimTimedMachine(hwnd, offsetY, "Glue Dispenser", 79200, 1000)
-			if outcome >= 0
-				break
+			break
 		}
 		LastGlueDis := nm_MachineLastVisit(79200, outcome)
-		IniWrite LastGlueDis, "settings\nm_config.ini", "Collect", "LastGlueDis"
+		MacroIniWrite LastGlueDis, "settings\nm_config.ini", "Collect", "LastGlueDis"
 	}
 }
 nm_RoyalJellyDis(){
@@ -12315,7 +12212,7 @@ nm_Wreath(){
 			SendInput "{" SC_E " up}"
 
 			LastWreath:=nowUnix()
-			IniWrite LastWreath, "settings\nm_config.ini", "Collect", "LastWreath"
+			MacroIniWrite LastWreath, "settings\nm_config.ini", "Collect", "LastWreath"
 
 			Sleep 4000
 
@@ -12431,7 +12328,7 @@ nm_Stockings(fromClock:=0){
 			}
 		}
 		LastStockings:=nowUnix()
-		IniWrite LastStockings, "settings\nm_config.ini", "Collect", "LastStockings"
+		MacroIniWrite LastStockings, "settings\nm_config.ini", "Collect", "LastStockings"
 	}
 }
 nm_Feast(){ ; Beesmas Feast
@@ -12478,7 +12375,7 @@ nm_Feast(){ ; Beesmas Feast
 			}
 		}
 		LastFeast:=nowUnix()
-		IniWrite LastFeast, "settings\nm_config.ini", "Collect", "LastFeast"
+		MacroIniWrite LastFeast, "settings\nm_config.ini", "Collect", "LastFeast"
 	}
 }
 nm_GingerbreadHouse(){
@@ -12506,7 +12403,7 @@ nm_GingerbreadHouse(){
 			}
 		}
 		LastGingerbread:=nowUnix()
-		IniWrite LastGingerbread, "settings\nm_config.ini", "Collect", "LastGingerbread"
+		MacroIniWrite LastGingerbread, "settings\nm_config.ini", "Collect", "LastGingerbread"
 	}
 }
 nm_SnowMachine(){
@@ -12538,7 +12435,7 @@ nm_SnowMachine(){
 	}
 	updateConfig() {
 		LastSnowMachine:=nowUnix()
-		IniWrite LastSnowMachine, "settings\nm_config.ini", "Collect", "LastSnowMachine"
+		MacroIniWrite LastSnowMachine, "settings\nm_config.ini", "Collect", "LastSnowMachine"
 	}
 }
 nm_Candles(){
@@ -12578,7 +12475,7 @@ nm_Candles(){
 			}
 		}
 		LastCandles:=nowUnix()
-		IniWrite LastCandles, "settings\nm_config.ini", "Collect", "LastCandles"
+		MacroIniWrite LastCandles, "settings\nm_config.ini", "Collect", "LastCandles"
 	}
 }
 nm_Samovar(){
@@ -12624,7 +12521,7 @@ nm_Samovar(){
 			}
 		}
 		LastSamovar:=nowUnix()
-		IniWrite LastSamovar, "settings\nm_config.ini", "Collect", "LastSamovar"
+		MacroIniWrite LastSamovar, "settings\nm_config.ini", "Collect", "LastSamovar"
 	}
 }
 nm_LidArt(){
@@ -12669,7 +12566,7 @@ nm_LidArt(){
 			}
 		}
 		LastLidArt:=nowUnix()
-		IniWrite LastLidArt, "settings\nm_config.ini", "Collect", "LastLidArt"
+		MacroIniWrite LastLidArt, "settings\nm_config.ini", "Collect", "LastLidArt"
 	}
 }
 nm_GummyBeacon(){
@@ -12697,7 +12594,7 @@ nm_GummyBeacon(){
 			}
 		}
 		LastGummyBeacon:=nowUnix()
-		IniWrite LastGummyBeacon, "settings\nm_config.ini", "Collect", "LastGummyBeacon"
+		MacroIniWrite LastGummyBeacon, "settings\nm_config.ini", "Collect", "LastGummyBeacon"
 	}
 }
 nm_RBPDelevel(){ ;Robo Bear Party De-level
@@ -12725,7 +12622,7 @@ nm_RBPDelevel(){ ;Robo Bear Party De-level
 			}
 		}
 		LastRBPDelevel:=nowUnix()
-		IniWrite LastRBPDelevel, "settings\nm_config.ini", "Collect", "LastRBPDelevel"
+		MacroIniWrite LastRBPDelevel, "settings\nm_config.ini", "Collect", "LastRBPDelevel"
 	}
 }
 ; Memory Match code written by OfficerAC
@@ -12766,7 +12663,7 @@ nm_MemoryMatch(MemoryMatchGame) {
 	nm_SolveMemoryMatch(MemoryMatchGame)
 
 	UpdateConfig() {
-		IniWrite Last%MemoryMatchGame%MemoryMatch:=nowUnix(), "settings\nm_config.ini", "Collect", "Last" MemoryMatchGame "MemoryMatch"
+		MacroIniWrite Last%MemoryMatchGame%MemoryMatch:=nowUnix(), "settings\nm_config.ini", "Collect", "Last" MemoryMatchGame "MemoryMatch"
 	}
 }
 nm_SolveMemoryMatch(MemoryMatchGame:="") {
@@ -12822,17 +12719,20 @@ nm_SolveMemoryMatch(MemoryMatchGame:="") {
 	Chances:=8
 	LastChance:=0
 
-	Loop 10 { ; Numer of available Chances.
-		if(Chances=2) {
-			Loop 1000 {
-				pBMScreen := Gdip_BitmapFromScreen(middleX-275-Xoffset "|" middleY-146 "|100|100") ; Detect Number of Chances
-				if(Gdip_ImageSearch(pBMScreen, bitmaps["Chances1"], , , , , , 10, , 2) = 1)  {
-					LastChance := 1
-					Gdip_DisposeImage(pBMScreen)
+	missedPairs := Map()
+	cardRevision := Map()
+	Loop 10 {
+		if !nm_MemoryBoardOpen(middleX, middleY)
+			break
+		if Chances = 2 {
+			deadline := A_TickCount + 2500
+			loop {
+				pBMScreen := Gdip_BitmapFromScreen(middleX-275-Xoffset "|" middleY-146 "|100|100")
+				try LastChance := Gdip_ImageSearch(pBMScreen, bitmaps["Chances1"], , , , , , 10, , 2) = 1
+				finally Gdip_DisposeImage(pBMScreen)
+				if LastChance || A_TickCount >= deadline
 					break
-				}
-				Gdip_DisposeImage(pBMScreen)
-				sleep 10
+				Sleep 50
 			}
 		}
 		loop 2 { ;Click tile, store item and compare
@@ -12840,17 +12740,17 @@ nm_SolveMemoryMatch(MemoryMatchGame:="") {
 				; Compare Tiles before Click 1
 				loop Tiles {
 					i:=A_index
-					loop Tiles {
-						j := A_index
-
-						if (i = j)
-							continue ; Skip self-comparison
+					Loop Tiles-i {
+						j := i+A_Index
 
 						; Check if either variable is Null or Ignored
 						if(StoreitemOAC[i] = 0 || StoreitemOAC[j] = 0 || IgnoreitemOAC[i] = 1 || IgnoreitemOAC[j] = 1 || StoreitemOAC[i] = "" || StoreitemOAC[j] = "")
 							continue ; Skip the comparison if either Item is Null or Not Priority
 
 						; Check if variables have the same value
+						pair := i ":" j ":" cardRevision.Get(i, 0) ":" cardRevision.Get(j, 0)
+						if missedPairs.Has(pair)
+							continue
 						if (Gdip_ImageSearch(StoreitemOAC[i], StoreitemOAC[j], , , , , , 10, , 2)=1) {
 							MMTempTile1OAC:=i
 							MMTempTile2OAC:=j
@@ -12859,6 +12759,7 @@ nm_SolveMemoryMatch(MemoryMatchGame:="") {
 							PairFoundOAC:=1
 							Break 2
 						} else {
+							missedPairs[pair] := true
 							PairFoundOAC:=0
 						}
 					}
@@ -12904,31 +12805,34 @@ nm_SolveMemoryMatch(MemoryMatchGame:="") {
 					Tile:=MMTempTile2OAC
 			}
 
-			if(!MatchFoundOAC && !PairFoundOAC) {
-				Loop 20 {
-					Tile := Random(1, Tiles)
-					If(StoreItemOAC[Tile]="")
-						break
+			if !MatchFoundOAC && !PairFoundOAC {
+				unseen := []
+				for index, stored in StoreItemOAC {
+					if stored = ""
+						unseen.Push(index)
 				}
+				if !unseen.Length
+					break 2
+				Tile := unseen[Random(1, unseen.Length)]
 			}
-			;tile:=1
+			if !nm_MemoryBoardOpen(middleX, middleY)
+				break 2
+
 			TileXCordOAC:=GridOAC[Tile][1]-Xoffset ; Determine click coordinates
 			TileYCordOAC:=GridOAC[Tile][2]
 			ClickNum++
 			MMItemOAC:=0
 
 			MouseMove TileXCordOAC, TileYCordOAC
-			sleep 400 ; I know this looks excessive, but it is to compensate for lag.
-			sendinput "{click down}"
-			sleep 100
-			sendinput "{click up}"
-			DllCall("GetSystemTimeAsFileTime", "int64p", &s:=0)
-			sleep 100
+			Sleep 70
+			if !nm_MemoryBoardOpen(middleX, middleY)
+				break 2
+			SendInput "{click down}"
+			try Sleep 80
+			finally SendInput "{click up}"
 			MouseMove middleX, middleY-190
-			DllCall("GetSystemTimeAsFileTime", "int64p", &f:=s)
-			Sleep Max(500 - (f - s)//10000, -1) ; match previous version's total sleep 500
 
-			Loop 300 {
+			Loop 55 {
 				pBMScreen := Gdip_BitmapFromScreen(TileXCordOAC-35 "|" TileYCordOAC-20 "|45|30") ; Detect Clicked Item
 				;Gdip_SaveBitmapToFile(pBMScreen, "empty" A_index ".png")
 				if (Gdip_ImageSearch(pBMScreen, bitmaps["MMBorder"], , , , 8, 20, 1, , 2) = 1) {
@@ -12939,11 +12843,14 @@ nm_SolveMemoryMatch(MemoryMatchGame:="") {
 					}
 				}
 				Gdip_DisposeImage(pBMScreen)
-				sleep 10
+				Sleep 40
 			}
-			Sleep 300
 
 			if(MMItemOAC=1 && PairFoundOAC!=1 && (A_Index=1 || (A_Index=2 && MatchFoundOAC!=1))) {
+				if StoreItemOAC[Tile]
+					Gdip_DisposeImage(StoreItemOAC[Tile])
+				cardRevision[Tile] := cardRevision.Get(Tile, 0) + 1
+				IgnoreitemOAC[Tile] := 0
 				StoreItemOAC[Tile] := Gdip_BitmapFromScreen(TileXCordOAC-25 "|" TileYCordOAC-25 "|50|50") ; Detect Clicked Item
 				;nm_CreateFolder(path := A_WorkingDir "\MMScreenshots"), Gdip_SaveBitmapToFile(StoreItemOAC[Tile], path "\image" Tile ".png") ; comment out this line for public release
 				for item, data in MemoryMatch {
@@ -13010,6 +12917,22 @@ nm_SolveMemoryMatch(MemoryMatchGame:="") {
 		Sleep 250
 	}
 }
+nm_MemoryBoardOpen(x, y) {
+	global bitmaps
+	hwnd := GetRobloxHWND()
+	if !hwnd || !WinActive("ahk_id " hwnd)
+		return false
+	bitmap := Gdip_BitmapFromScreen((x-250) "|" (y-210) "|500|50")
+	frame := GdipSearchFrame(bitmap)
+	try return Gdip_ImageSearch(frame, bitmaps["MMTitle"], , , , , , 8) = 1
+		|| Gdip_ImageSearch(frame, bitmaps["MMTitleWide"], , , , , , 8) = 1
+	finally {
+		frame.Close()
+		if bitmap
+			Gdip_DisposeImage(bitmap)
+	}
+}
+
 nm_Honeystorm(fromSnowMachine:=0){
 	global HoneystormCheck, LastHoneyStorm
 	if (fromSnowMachine || (HoneystormCheck && (nowUnix()-LastHoneystorm)>14400)) { ;4 hours
@@ -13089,7 +13012,7 @@ nm_Honeystorm(fromSnowMachine:=0){
 	}
 	updateConfig() {
 		LastHoneystorm:=nowUnix()
-		IniWrite LastHoneystorm, "settings\nm_config.ini", "Collect", "LastHoneystorm"
+		MacroIniWrite LastHoneystorm, "settings\nm_config.ini", "Collect", "LastHoneystorm"
 	}
 }
 nm_HoneyLB(){ ;Daily Honey LB
@@ -13185,7 +13108,7 @@ nm_StickerPrinter(){
 		}
 		if (StickerPrinterCheck = 1) {
 			LastStickerPrinter:=nowUnix()
-			IniWrite LastStickerPrinter, "settings\nm_config.ini", "Collect", "LastStickerPrinter"
+			MacroIniWrite LastStickerPrinter, "settings\nm_config.ini", "Collect", "LastStickerPrinter"
 		}
 	}
 }
@@ -13318,10 +13241,10 @@ nm_StickerStack(){
 		}
 		if (StickerStackCheck = 1) {
 			LastStickerStack:=nowUnix()
-			IniWrite LastStickerStack, "settings\nm_config.ini", "Boost", "LastStickerStack"
+			MacroIniWrite LastStickerStack, "settings\nm_config.ini", "Boost", "LastStickerStack"
 			if (StickerStackMode = 0) {
 				MainGui["StickerStackTimer"].Value := StickerStackTimer
-				IniWrite StickerStackTimer, "settings\nm_config.ini", "Boost", "StickerStackTimer"
+				MacroIniWrite StickerStackTimer, "settings\nm_config.ini", "Boost", "StickerStackTimer"
 			}
 		}
 	}
@@ -13420,7 +13343,7 @@ nm_shrine(){
 						if (ShrineIndex%ShrineRot% != "Infinite")  {
 							ShrineIndex%shrineRot%-- ;subtract from shrineindex for looping only if its a number
 							MainGui["ShrineData" ShrineRot].Text := "(" ShrineAmount%ShrineRot% ") [" ((ShrineIndex%ShrineRot% = "Infinite") ? "∞" : ShrineIndex%ShrineRot%) "]"
-							IniWrite ShrineIndex%ShrineRot%, "settings\nm_config.ini", "Shrine", "ShrineIndex" ShrineRot
+							MacroIniWrite ShrineIndex%ShrineRot%, "settings\nm_config.ini", "Shrine", "ShrineIndex" ShrineRot
 						}
 						ShrineRot := Mod(ShrineRot, 2) + 1 ; determine Shrinerot
 						nm_ShrineRotation()
@@ -13442,8 +13365,8 @@ nm_shrine(){
 			}
 		}
 		LastShrine := nowUnix()
-		IniWrite LastShrine, "settings\nm_config.ini", "Shrine", "LastShrine"
-		IniWrite ShrineRot, "settings\nm_config.ini", "Shrine", "ShrineRot"
+		MacroIniWrite LastShrine, "settings\nm_config.ini", "Shrine", "LastShrine"
+		MacroIniWrite ShrineRot, "settings\nm_config.ini", "Shrine", "ShrineRot"
 	}
 }
 nm_ShrineRotation() {
@@ -13451,14 +13374,14 @@ nm_ShrineRotation() {
 	loop {
 		if ((ShrineItem%ShrineRot% != "None" && ShrineItem%ShrineRot% != "") && (ShrineIndex%ShrineRot% = "Infinite" || ShrineIndex%ShrineRot% > 0)) {
 			ShrineCheck := 1
-			IniWrite 1, "settings\nm_config.ini", "Shrine", "ShrineCheck"
+			MacroIniWrite 1, "settings\nm_config.ini", "Shrine", "ShrineCheck"
 			break
 		} else {
 			ShrineRot := Mod(ShrineRot, 2) + 1
 			if (A_Index = 3) {
 				if (ShrineCheck) {
 					ShrineCheck := 0
-					IniWrite 0, "settings\nm_config.ini", "Shrine", "ShrineCheck"
+					MacroIniWrite 0, "settings\nm_config.ini", "Shrine", "ShrineCheck"
 					nm_setStatus("Confirmed", "No more items to rotate through. Turning shrine off")
 				}
 				break
@@ -13546,9 +13469,9 @@ nm_toBooster(location){
 			sendinput "{" SC_E " up}"
 			Sleep 1000
 			If (location = "coconut")
-				LastCoconutDis:=nowUnix(), IniWrite(LastCoconutDis, "settings\nm_config.ini", "Collect", "LastCoconutDis")
+				LastCoconutDis:=nowUnix(), MacroIniWrite(LastCoconutDis, "settings\nm_config.ini", "Collect", "LastCoconutDis")
 			else
-				Last%location%Boost:=nowUnix(), IniWrite(Last%location%Boost, "settings\nm_config.ini", "Collect", "Last" location "Boost")
+				Last%location%Boost:=nowUnix(), MacroIniWrite(Last%location%Boost, "settings\nm_config.ini", "Collect", "Last" location "Boost")
 			
 			nm_createWalk((location = "mountain") ? nm_Walk(8, LeftKey) : (location = "red") ? nm_Walk(8, BackKey) : nm_Walk(8, RightKey))
 			KeyWait "F14", "D T5 L"
@@ -13576,10 +13499,10 @@ nm_toBooster(location){
 		{
 			If (location = "coconut") {
 				LastCoconutDis:=nowUnix()-7200
-				IniWrite LastCoconutDis, "settings\nm_config.ini", "Collect", "LastCoconutDis"
+				MacroIniWrite LastCoconutDis, "settings\nm_config.ini", "Collect", "LastCoconutDis"
 			} else {
 				Last%location%Boost:=nowUnix()-1500
-				IniWrite Last%location%Boost, "settings\nm_config.ini", "Collect", "Last" location "Boost"
+				MacroIniWrite Last%location%Boost, "settings\nm_config.ini", "Collect", "Last" location "Boost"
 			}
 		}
 	}
@@ -13597,15 +13520,15 @@ nm_AutoFieldBoost(fieldName){
 	if(AFBHoursLimitEnable && (nowUnix()-serverStart)>(AFBHoursLimit*60*60)){
 		MainGui["AutoFieldBoostButton"].Text := "Auto Field Boost`n[OFF]"
 		try AFBGui["AutoFieldBoostActive"].Value := 0
-		IniWrite AutoFieldBoostActive := 0, "settings\nm_config.ini", "Boost", "AutoFieldBoostActive"
+		MacroIniWrite AutoFieldBoostActive := 0, "settings\nm_config.ini", "Boost", "AutoFieldBoostActive"
 		return
 	}
 
 	if(not AFBrollingDice && ((nowUnix()-FieldLastBoosted)>(AutoFieldBoostRefresh*60) || (nowUnix()-FieldLastBoosted)<0)){ ;refresh period exceeded
 		;check for field boost stack reset
 		if((nowUnix()-FieldLastBoosted)>=(15*60)){ ;longer than 15 mins since last boost buff
-			IniWrite FieldBoostStacks:=0, "settings\nm_config.ini", "Boost", "FieldBoostStacks"
-			IniWrite FieldLastBoostedBy:="None", "settings\nm_config.ini", "Boost", "FieldLastBoostedBy"
+			MacroIniWrite FieldBoostStacks:=0, "settings\nm_config.ini", "Boost", "FieldBoostStacks"
+			MacroIniWrite FieldLastBoostedBy:="None", "settings\nm_config.ini", "Boost", "FieldLastBoostedBy"
 		}
 		;free booster first
 		if(AFBFieldEnable){
@@ -13685,10 +13608,10 @@ nm_fieldBoostBooster(){
 		nm_setStatus(0, "Field was Boosted: Booster")
 		FieldLastBoosted:=nowUnix()
 		FieldLastBoostedBy:=boosterName
-		IniWrite FieldLastBoosted, "settings\nm_config.ini", "Boost", "FieldLastBoosted"
-		IniWrite FieldLastBoostedBy, "settings\nm_config.ini", "Boost", "FieldLastBoostedBy"
+		MacroIniWrite FieldLastBoosted, "settings\nm_config.ini", "Boost", "FieldLastBoosted"
+		MacroIniWrite FieldLastBoostedBy, "settings\nm_config.ini", "Boost", "FieldLastBoostedBy"
 		FieldBoostStacks:=FieldBoostStacks+FieldBooster[StrLower(CurrentField)].stacks
-		IniWrite FieldBoostStacks, "settings\nm_config.ini", "Boost", "FieldBoostStacks"
+		MacroIniWrite FieldBoostStacks, "settings\nm_config.ini", "Boost", "FieldBoostStacks"
 		if(FieldBoostStacks>4)
 			return
 	}
@@ -13696,17 +13619,17 @@ nm_fieldBoostBooster(){
 	;is it dice?
 	if(AFBDiceEnable && (FieldLastBoostedBy="bbooster" || FieldLastBoostedBy="rbooster" || FieldLastBoostedBy="mbooster"|| FieldLastBoostedBy="glitter" || (FieldLastBoostedBy="dice" && not AFBGlitterEnable))) {
 		FieldNextBoostedBy:="dice"
-		IniWrite FieldNextBoostedBy, "settings\nm_config.ini", "Boost", "FieldNextBoostedBy"
+		MacroIniWrite FieldNextBoostedBy, "settings\nm_config.ini", "Boost", "FieldNextBoostedBy"
 	}
 	;is it glitter?
 	else if(AFBGlitterEnable && (FieldLastBoostedBy="dice" || ((FieldLastBoostedBy="bbooster" || FieldLastBoostedBy="rbooster" || FieldLastBoostedBy="mbooster")|| not AFBDiceEnable) || (FieldLastBoostedBy="glitter" && not AFBDiceEnable))) {
 		FieldNextBoostedBy:="glitter"
-		IniWrite FieldNextBoostedBy, "settings\nm_config.ini", "Boost", "FieldNextBoostedBy"
+		MacroIniWrite FieldNextBoostedBy, "settings\nm_config.ini", "Boost", "FieldNextBoostedBy"
 	}
 	;is it booster?
 	else if(AFBFieldEnable && not AFBDiceEnable && not AFBGlitterEnable) {
 		FieldNextBoostedBy:=boosterName
-		IniWrite FieldNextBoostedBy, "settings\nm_config.ini", "Boost", "FieldNextBoostedBy"
+		MacroIniWrite FieldNextBoostedBy, "settings\nm_config.ini", "Boost", "FieldNextBoostedBy"
 	}
 }
 nm_fieldBoostDice(){
@@ -13716,16 +13639,16 @@ nm_fieldBoostDice(){
 	if(not nm_fieldBoostCheck(CurrentField)) {
 		send "{sc00" AFBDiceHotbar+1 "}"
 		AFBdiceUsed:=AFBdiceUsed+1
-		IniWrite AFBdiceUsed, "settings\nm_config.ini", "Boost", "AFBdiceUsed"
+		MacroIniWrite AFBdiceUsed, "settings\nm_config.ini", "Boost", "AFBdiceUsed"
 		if(AFBDiceLimitEnable && AFBdiceUsed >= AFBDiceLimit) {
 			AFBrollingDice:=0
 			try AFBGui["AFBDiceEnable"].Value := 0
-			IniWrite AFBDiceEnable := 0, "settings\nm_config.ini", "Boost", "AFBDiceEnable"
+			MacroIniWrite AFBDiceEnable := 0, "settings\nm_config.ini", "Boost", "AFBDiceEnable"
 		}
 		if(not AFBGlitterEnable and not AFBDiceEnable){
 			try AFBGui["AutoFieldBoostActive"].Value := 0
 			MainGui["AutoFieldBoostButton"].Text := "Auto Field Boost`n[OFF]"
-			IniWrite AutoFieldBoostActive := 0, "settings\nm_config.ini", "Boost", "AutoFieldBoostActive"
+			MacroIniWrite AutoFieldBoostActive := 0, "settings\nm_config.ini", "Boost", "AutoFieldBoostActive"
 		}
 	} else {
 		AFBrollingDice:=0
@@ -13733,11 +13656,11 @@ nm_fieldBoostDice(){
 		if(FieldLastBoostedBy!="dice" || FieldBoostStacks=0) {
 			FieldBoostStacks:=FieldBoostStacks+1
 			FieldLastBoostedBy:="dice"
-			IniWrite FieldLastBoostedBy, "settings\nm_config.ini", "Boost", "FieldLastBoostedBy"
-			IniWrite FieldBoostStacks, "settings\nm_config.ini", "Boost", "FieldBoostStacks"
+			MacroIniWrite FieldLastBoostedBy, "settings\nm_config.ini", "Boost", "FieldLastBoostedBy"
+			MacroIniWrite FieldBoostStacks, "settings\nm_config.ini", "Boost", "FieldBoostStacks"
 		}
 		FieldLastBoosted:=nowUnix()
-		IniWrite FieldLastBoosted, "settings\nm_config.ini", "Boost", "FieldLastBoosted"
+		MacroIniWrite FieldLastBoosted, "settings\nm_config.ini", "Boost", "FieldLastBoosted"
 		;determine next boost item
 		;is it booster?
 		booster := FieldBooster[StrLower(CurrentField)].booster
@@ -13755,17 +13678,17 @@ nm_fieldBoostDice(){
 		}
 		if(AFBFieldEnable && (nowUnix()-boostTimer)>(3600-AutoFieldBoostRefresh*60)) {
 			FieldNextBoostedBy:=boosterName
-			IniWrite FieldNextBoostedBy, "settings\nm_config.ini", "Boost", "FieldNextBoostedBy"
+			MacroIniWrite FieldNextBoostedBy, "settings\nm_config.ini", "Boost", "FieldNextBoostedBy"
 		}
 		;is it glitter?
 		else if(AFBGlitterEnable) {
 			FieldNextBoostedBy:="glitter"
-			IniWrite FieldNextBoostedBy, "settings\nm_config.ini", "Boost", "FieldNextBoostedBy"
+			MacroIniWrite FieldNextBoostedBy, "settings\nm_config.ini", "Boost", "FieldNextBoostedBy"
 		}
 		;is it dice?
 		else if(not AFBGlitterEnable) {
 			FieldNextBoostedBy:="dice"
-			IniWrite FieldNextBoostedBy, "settings\nm_config.ini", "Boost", "FieldNextBoostedBy"
+			MacroIniWrite FieldNextBoostedBy, "settings\nm_config.ini", "Boost", "FieldNextBoostedBy"
 		}
 	}
 }
@@ -13780,23 +13703,23 @@ nm_fieldBoostGlitter(){
 	if(nm_fieldBoostCheck(CurrentField)) {
 		nm_setStatus(0, "Field was Boosted: Glitter")
 		AFBglitterUsed:=AFBglitterUsed+1
-		IniWrite AFBglitterUsed, "settings\nm_config.ini", "Boost", "AFBglitterUsed"
+		MacroIniWrite AFBglitterUsed, "settings\nm_config.ini", "Boost", "AFBglitterUsed"
 		if(AFBGlitterLimitEnable && AFBglitterUsed >= AFBglitterLimit) {
 			try AFBGui["AFBGlitterEnable"].Value := 0
-			IniWrite AFBGlitterEnable := 0, "settings\nm_config.ini", "Boost", "AFBGlitterEnable"
+			MacroIniWrite AFBGlitterEnable := 0, "settings\nm_config.ini", "Boost", "AFBGlitterEnable"
 		}
 		if(not AFBGlitterEnable and not AFBDiceEnable){
 			try AFBGui["AutoFieldBoostActive"].Value := 0
 			MainGui["AutoFieldBoostButton"].Text := "Auto Field Boost`n[OFF]"
-			IniWrite AutoFieldBoostActive := 0, "settings\nm_config.ini", "Boost", "AutoFieldBoostActive"
+			MacroIniWrite AutoFieldBoostActive := 0, "settings\nm_config.ini", "Boost", "AutoFieldBoostActive"
 		}
 		AFBuseGlitter:=0
 		FieldLastBoosted:=nowUnix()
 		FieldLastBoostedBy:="glitter"
-		IniWrite FieldLastBoosted, "settings\nm_config.ini", "Boost", "FieldLastBoosted"
-		IniWrite FieldLastBoostedBy, "settings\nm_config.ini", "Boost", "FieldLastBoostedBy"
+		MacroIniWrite FieldLastBoosted, "settings\nm_config.ini", "Boost", "FieldLastBoosted"
+		MacroIniWrite FieldLastBoostedBy, "settings\nm_config.ini", "Boost", "FieldLastBoostedBy"
 		FieldBoostStacks:=FieldBoostStacks+1
-		IniWrite FieldBoostStacks, "settings\nm_config.ini", "Boost", "FieldBoostStacks"
+		MacroIniWrite FieldBoostStacks, "settings\nm_config.ini", "Boost", "FieldBoostStacks"
 		;determine next boost item
 		;is it booster?
 		booster := FieldBooster[StrLower(CurrentField)].booster
@@ -13814,17 +13737,17 @@ nm_fieldBoostGlitter(){
 		}
 		if(AFBFieldEnable && (nowUnix()-boostTimer)>(3600-AutoFieldBoostRefresh*60)) {
 			FieldNextBoostedBy:=boosterName
-			IniWrite FieldNextBoostedBy, "settings\nm_config.ini", "Boost", "FieldNextBoostedBy"
+			MacroIniWrite FieldNextBoostedBy, "settings\nm_config.ini", "Boost", "FieldNextBoostedBy"
 		}
 		;is it dice?
 		else if(AFBDiceEnable) {
 			FieldNextBoostedBy:="dice"
-			IniWrite FieldNextBoostedBy, "settings\nm_config.ini", "Boost", "FieldNextBoostedBy"
+			MacroIniWrite FieldNextBoostedBy, "settings\nm_config.ini", "Boost", "FieldNextBoostedBy"
 		}
 		;is it glitter?
 		else if(not AFBDiceEnable) {
 			FieldNextBoostedBy:="glitter"
-			IniWrite FieldNextBoostedBy, "settings\nm_config.ini", "Boost", "FieldNextBoostedBy"
+			MacroIniWrite FieldNextBoostedBy, "settings\nm_config.ini", "Boost", "FieldNextBoostedBy"
 		}
 
 	}
@@ -13931,12 +13854,12 @@ nm_Bugrun(){
 				}
 			}
 			LastBugrunSpider:=nowUnix()
-			IniWrite LastBugrunSpider, "settings\nm_config.ini", "Collect", "LastBugrunSpider"
+			MacroIniWrite LastBugrunSpider, "settings\nm_config.ini", "Collect", "LastBugrunSpider"
 			TotalBugKills:=TotalBugKills+1
 			SessionBugKills:=SessionBugKills+1
 			PostSubmacroMessage("StatMonitor", 0x5555, 3, 1)
-			IniWrite TotalBugKills, "settings\nm_config.ini", "Status", "TotalBugKills"
-			IniWrite SessionBugKills, "settings\nm_config.ini", "Status", "SessionBugKills"
+			MacroIniWrite TotalBugKills, "settings\nm_config.ini", "Status", "TotalBugKills"
+			MacroIniWrite SessionBugKills, "settings\nm_config.ini", "Status", "SessionBugKills"
 			if(BugrunSpiderLoot){
 				if(!DisableToolUse)
 					Click "Down"
@@ -14054,8 +13977,8 @@ nm_Bugrun(){
 				TotalBugKills:=TotalBugKills+2
 				SessionBugKills:=SessionBugKills+2
 				PostSubmacroMessage("StatMonitor", 0x5555, 3, 2)
-				IniWrite TotalBugKills, "settings\nm_config.ini", "Status", "TotalBugKills"
-				IniWrite SessionBugKills, "settings\nm_config.ini", "Status", "SessionBugKills"
+				MacroIniWrite TotalBugKills, "settings\nm_config.ini", "Status", "TotalBugKills"
+				MacroIniWrite SessionBugKills, "settings\nm_config.ini", "Status", "SessionBugKills"
 				if(BugrunLadybugsLoot){
 					if(!DisableToolUse)
 						Click "Down"
@@ -14164,8 +14087,8 @@ nm_Bugrun(){
 			TotalBugKills:=TotalBugKills+1
 			SessionBugKills:=SessionBugKills+1
 			PostSubmacroMessage("StatMonitor", 0x5555, 3, 1)
-			IniWrite TotalBugKills, "settings\nm_config.ini", "Status", "TotalBugKills"
-			IniWrite SessionBugKills, "settings\nm_config.ini", "Status", "SessionBugKills"
+			MacroIniWrite TotalBugKills, "settings\nm_config.ini", "Status", "TotalBugKills"
+			MacroIniWrite SessionBugKills, "settings\nm_config.ini", "Status", "SessionBugKills"
 			if(BugrunLadybugsLoot){
 				if(!DisableToolUse)
 					Click "Down"
@@ -14260,12 +14183,12 @@ nm_Bugrun(){
 			}
 			;done with ladybugs
 			LastBugrunLadybugs:=nowUnix()
-			IniWrite LastBugrunLadybugs, "settings\nm_config.ini", "Collect", "LastBugrunLadybugs"
+			MacroIniWrite LastBugrunLadybugs, "settings\nm_config.ini", "Collect", "LastBugrunLadybugs"
 			TotalBugKills:=TotalBugKills+2
 			SessionBugKills:=SessionBugKills+2
 			PostSubmacroMessage("StatMonitor", 0x5555, 3, 2)
-			IniWrite TotalBugKills, "settings\nm_config.ini", "Status", "TotalBugKills"
-			IniWrite SessionBugKills, "settings\nm_config.ini", "Status", "SessionBugKills"
+			MacroIniWrite TotalBugKills, "settings\nm_config.ini", "Status", "TotalBugKills"
+			MacroIniWrite SessionBugKills, "settings\nm_config.ini", "Status", "SessionBugKills"
 			;loot
 			if(((BugrunLadybugsCheck || QuestLadybugs || RileyLadybugs || RileyAll) && BugrunLadybugsLoot) || ((BugrunRhinoBeetlesCheck || QuestRhinoBeetles || BuckoRhinoBeetles || RileyAll) && BugrunRhinoBeetlesLoot)){
 				if(!DisableToolUse)
@@ -14383,13 +14306,13 @@ nm_Bugrun(){
 			;done with Rhino Beetles if Hive has less than 5 bees
 			if(HiveBees<5){
 				LastBugrunRhinoBeetles:=nowUnix()
-				IniWrite LastBugrunRhinoBeetles, "settings\nm_config.ini", "Collect", "LastBugrunRhinoBeetles"
+				MacroIniWrite LastBugrunRhinoBeetles, "settings\nm_config.ini", "Collect", "LastBugrunRhinoBeetles"
 			}
 			TotalBugKills:=TotalBugKills+1
 			SessionBugKills:=SessionBugKills+1
 			PostSubmacroMessage("StatMonitor", 0x5555, 3, 1)
-			IniWrite TotalBugKills, "settings\nm_config.ini", "Status", "TotalBugKills"
-			IniWrite SessionBugKills, "settings\nm_config.ini", "Status", "SessionBugKills"
+			MacroIniWrite TotalBugKills, "settings\nm_config.ini", "Status", "TotalBugKills"
+			MacroIniWrite SessionBugKills, "settings\nm_config.ini", "Status", "SessionBugKills"
 			;loot
 			if(BugrunRhinoBeetlesLoot){
 				if(!DisableToolUse)
@@ -14475,13 +14398,13 @@ nm_Bugrun(){
 				;done with Rhino Beetles if Hive has less than 10 bees
 				if(HiveBees<10){
 					LastBugrunRhinoBeetles:=nowUnix()
-					IniWrite LastBugrunRhinoBeetles, "settings\nm_config.ini", "Collect", "LastBugrunRhinoBeetles"
+					MacroIniWrite LastBugrunRhinoBeetles, "settings\nm_config.ini", "Collect", "LastBugrunRhinoBeetles"
 				}
 				TotalBugKills:=TotalBugKills+2
 				SessionBugKills:=SessionBugKills+2
 				PostSubmacroMessage("StatMonitor", 0x5555, 3, 2)
-				IniWrite TotalBugKills, "settings\nm_config.ini", "Status", "TotalBugKills"
-				IniWrite SessionBugKills, "settings\nm_config.ini", "Status", "SessionBugKills"
+				MacroIniWrite TotalBugKills, "settings\nm_config.ini", "Status", "TotalBugKills"
+				MacroIniWrite SessionBugKills, "settings\nm_config.ini", "Status", "SessionBugKills"
 				;loot
 				if(BugrunRhinoBeetlesLoot){
 					if(!DisableToolUse)
@@ -14628,17 +14551,17 @@ nm_Bugrun(){
 			}
 			;done with Rhino Beetles
 			LastBugrunRhinoBeetles:=nowUnix()
-			IniWrite LastBugrunRhinoBeetles, "settings\nm_config.ini", "Collect", "LastBugrunRhinoBeetles"
+			MacroIniWrite LastBugrunRhinoBeetles, "settings\nm_config.ini", "Collect", "LastBugrunRhinoBeetles"
 			;done with Mantis if Hive is smaller than 15 bees
 			if((BugrunMantisCheck || QuestMantis || BuckoMantis || RileyAll) && HiveBees<15){
 				LastBugrunMantis:=nowUnix()
-				IniWrite LastBugrunMantis, "settings\nm_config.ini", "Collect", "LastBugrunMantis"
+				MacroIniWrite LastBugrunMantis, "settings\nm_config.ini", "Collect", "LastBugrunMantis"
 			}
 			TotalBugKills:=TotalBugKills+2
 			SessionBugKills:=SessionBugKills+2
 			PostSubmacroMessage("StatMonitor", 0x5555, 3, 2)
-			IniWrite TotalBugKills, "settings\nm_config.ini", "Status", "TotalBugKills"
-			IniWrite SessionBugKills, "settings\nm_config.ini", "Status", "SessionBugKills"
+			MacroIniWrite TotalBugKills, "settings\nm_config.ini", "Status", "TotalBugKills"
+			MacroIniWrite SessionBugKills, "settings\nm_config.ini", "Status", "SessionBugKills"
 			;loot
 			if(((BugrunMantisCheck || QuestMantis || BuckoMantis || RileyAll) && BugrunMantisLoot) || ((BugrunRhinoBeetlesCheck || QuestRhinoBeetles || BuckoRhinoBeetles) && BugrunRhinoBeetlesLoot || RileyAll)){
 				if(!DisableToolUse)
@@ -14773,12 +14696,12 @@ nm_Bugrun(){
 					}
 				}
 				LastBugrunWerewolf:=nowUnix()
-				IniWrite LastBugrunWerewolf, "settings\nm_config.ini", "Collect", "LastBugrunWerewolf"
+				MacroIniWrite LastBugrunWerewolf, "settings\nm_config.ini", "Collect", "LastBugrunWerewolf"
 				TotalBugKills:=TotalBugKills+1
 				SessionBugKills:=SessionBugKills+1
 				PostSubmacroMessage("StatMonitor", 0x5555, 3, 1)
-				IniWrite TotalBugKills, "settings\nm_config.ini", "Status", "TotalBugKills"
-				IniWrite SessionBugKills, "settings\nm_config.ini", "Status", "SessionBugKills"
+				MacroIniWrite TotalBugKills, "settings\nm_config.ini", "Status", "TotalBugKills"
+				MacroIniWrite SessionBugKills, "settings\nm_config.ini", "Status", "SessionBugKills"
 				if(BugrunWerewolfLoot){
 					if(!DisableToolUse)
 						Click "Down"
@@ -14887,12 +14810,12 @@ nm_Bugrun(){
 				}
 				;done with Mantis
 				LastBugrunMantis:=nowUnix()
-				IniWrite LastBugrunMantis, "settings\nm_config.ini", "Collect", "LastBugrunMantis"
+				MacroIniWrite LastBugrunMantis, "settings\nm_config.ini", "Collect", "LastBugrunMantis"
 				TotalBugKills:=TotalBugKills+2
 				SessionBugKills:=SessionBugKills+2
 				PostSubmacroMessage("StatMonitor", 0x5555, 3, 2)
-				IniWrite TotalBugKills, "settings\nm_config.ini", "Status", "TotalBugKills"
-				IniWrite SessionBugKills, "settings\nm_config.ini", "Status", "SessionBugKills"
+				MacroIniWrite TotalBugKills, "settings\nm_config.ini", "Status", "TotalBugKills"
+				MacroIniWrite SessionBugKills, "settings\nm_config.ini", "Status", "SessionBugKills"
 				;loot
 				if(BugrunMantisLoot){
 					if(!DisableToolUse)
@@ -15069,12 +14992,12 @@ nm_Bugrun(){
 				}
 				;done with Scorpions
 				LastBugrunScorpions:=nowUnix()
-				IniWrite LastBugrunScorpions, "settings\nm_config.ini", "Collect", "LastBugrunScorpions"
+				MacroIniWrite LastBugrunScorpions, "settings\nm_config.ini", "Collect", "LastBugrunScorpions"
 				TotalBugKills:=TotalBugKills+2
 				SessionBugKills:=SessionBugKills+2
 				PostSubmacroMessage("StatMonitor", 0x5555, 3, 2)
-				IniWrite TotalBugKills, "settings\nm_config.ini", "Status", "TotalBugKills"
-				IniWrite SessionBugKills, "settings\nm_config.ini", "Status", "SessionBugKills"
+				MacroIniWrite TotalBugKills, "settings\nm_config.ini", "Status", "TotalBugKills"
+				MacroIniWrite SessionBugKills, "settings\nm_config.ini", "Status", "SessionBugKills"
 				;loot
 				if(BugrunScorpionsLoot){
 					if(!DisableToolUse)
@@ -15236,20 +15159,20 @@ nm_Bugrun(){
 					}
 				} else { ;No TunnelBear here...try again in 2 hours
 					LastTunnelBear:=nowUnix()-floor(172800*(1-(MonsterRespawnTime?MonsterRespawnTime:0)*0.01))+7200
-					IniWrite LastTunnelBear, "settings\nm_config.ini", "Collect", "LastTunnelBear"
+					MacroIniWrite LastTunnelBear, "settings\nm_config.ini", "Collect", "LastTunnelBear"
 				}
 				;loot
 				if(TBdead) {
 					TotalBossKills:=TotalBossKills+1
 					SessionBossKills:=SessionBossKills+1
 					PostSubmacroMessage("StatMonitor", 0x5555, 1, 1)
-					IniWrite TotalBossKills, "settings\nm_config.ini", "Status", "TotalBossKills"
-					IniWrite SessionBossKills, "settings\nm_config.ini", "Status", "SessionBossKills"
+					MacroIniWrite TotalBossKills, "settings\nm_config.ini", "Status", "TotalBossKills"
+					MacroIniWrite SessionBossKills, "settings\nm_config.ini", "Status", "SessionBossKills"
 					nm_setStatus("Looting")
 					nm_Move(12000*MoveSpeedFactor, FwdKey)
 					nm_Move(18000*MoveSpeedFactor, BackKey)
 					LastTunnelBear:=nowUnix()
-					IniWrite LastTunnelBear, "settings\nm_config.ini", "Collect", "LastTunnelBear"
+					MacroIniWrite LastTunnelBear, "settings\nm_config.ini", "Collect", "LastTunnelBear"
 					break
 				}
 			}
@@ -15326,7 +15249,7 @@ nm_Bugrun(){
 				if(!found) { ;No King Beetle here...try again in 2 hours
 					if(A_Index=2){
 						LastKingBeetle:=nowUnix()-floor(79200*(1-(MonsterRespawnTime?MonsterRespawnTime:0)*0.01))+7200
-						IniWrite LastKingBeetle, "settings\nm_config.ini", "Collect", "LastKingBeetle"
+						MacroIniWrite LastKingBeetle, "settings\nm_config.ini", "Collect", "LastKingBeetle"
 					}
 					continue
 				}
@@ -15405,10 +15328,10 @@ nm_Bugrun(){
 					TotalBossKills:=TotalBossKills+1
 					SessionBossKills:=SessionBossKills+1
 					PostSubmacroMessage("StatMonitor", 0x5555, 1, 1)
-					IniWrite TotalBossKills, "settings\nm_config.ini", "Status", "TotalBossKills"
-					IniWrite SessionBossKills, "settings\nm_config.ini", "Status", "SessionBossKills"
+					MacroIniWrite TotalBossKills, "settings\nm_config.ini", "Status", "TotalBossKills"
+					MacroIniWrite SessionBossKills, "settings\nm_config.ini", "Status", "SessionBossKills"
 					LastKingBeetle:=nowUnix()
-					IniWrite LastKingBeetle, "settings\nm_config.ini", "Collect", "LastKingBeetle"
+					MacroIniWrite LastKingBeetle, "settings\nm_config.ini", "Collect", "LastKingBeetle"
 					break
 				}
 			}
@@ -15548,7 +15471,7 @@ nm_Bugrun(){
 				}
 				else { ;No Stump Snail try again in 2 hours
 					LastStumpSnail:=nowUnix()-floor(345600*(1-(MonsterRespawnTime?MonsterRespawnTime:0)*0.01))+7200
-					IniWrite LastStumpSnail, "settings\nm_config.ini", "Collect", "LastStumpSnail"
+					MacroIniWrite LastStumpSnail, "settings\nm_config.ini", "Collect", "LastStumpSnail"
 					nm_setStatus("Missing", "Stump Snail")
 				}
 
@@ -15557,18 +15480,18 @@ nm_Bugrun(){
 					TotalBossKills:=TotalBossKills+1
 					SessionBossKills:=SessionBossKills+1
 					PostSubmacroMessage("StatMonitor", 0x5555, 1, 1)
-					IniWrite TotalBossKills, "settings\nm_config.ini", "Status", "TotalBossKills"
-					IniWrite SessionBossKills, "settings\nm_config.ini", "Status", "SessionBossKills"
+					MacroIniWrite TotalBossKills, "settings\nm_config.ini", "Status", "TotalBossKills"
+					MacroIniWrite SessionBossKills, "settings\nm_config.ini", "Status", "SessionBossKills"
 					LastStumpSnail:=nowUnix()
-					IniWrite LastStumpSnail, "settings\nm_config.ini", "Collect", "LastStumpSnail"
+					MacroIniWrite LastStumpSnail, "settings\nm_config.ini", "Collect", "LastStumpSnail"
 					InputSnailHealth := 100.00
-					IniWrite InputSnailHealth, "settings\nm_config.ini", "Collect", "InputSnailHealth"
+					MacroIniWrite InputSnailHealth, "settings\nm_config.ini", "Collect", "InputSnailHealth"
 					intialHealthCheck:=0
 					break
 				}
 				else if (A_Index = 2){ ;stump snail not dead, come again in 30 mins
 					LastStumpSnail:=nowUnix()-floor(345600*(1-(MonsterRespawnTime?MonsterRespawnTime:0)*0.01))+1800
-					IniWrite LastStumpSnail, "settings\nm_config.ini", "Collect", "LastStumpSnail"
+					MacroIniWrite LastStumpSnail, "settings\nm_config.ini", "Collect", "LastStumpSnail"
 				}
 			}
 		}
@@ -15834,7 +15757,7 @@ nm_Bugrun(){
 				}
 				else { ;No Commando chick try again in 30 mins
 					LastCommando:=nowUnix()
-					IniWrite LastCommando, "settings\nm_config.ini", "Collect", "LastCommando"
+					MacroIniWrite LastCommando, "settings\nm_config.ini", "Collect", "LastCommando"
 					nm_setStatus("Missing", "Commando Chick")
 				}
 
@@ -15844,12 +15767,12 @@ nm_Bugrun(){
 					TotalBossKills:=TotalBossKills+1
 					SessionBossKills:=SessionBossKills+1
 					PostSubmacroMessage("StatMonitor", 0x5555, 1, 1)
-					IniWrite TotalBossKills, "settings\nm_config.ini", "Status", "TotalBossKills"
-					IniWrite SessionBossKills, "settings\nm_config.ini", "Status", "SessionBossKills"
+					MacroIniWrite TotalBossKills, "settings\nm_config.ini", "Status", "TotalBossKills"
+					MacroIniWrite SessionBossKills, "settings\nm_config.ini", "Status", "SessionBossKills"
 					LastCommando:=nowUnix()
-					IniWrite LastCommando, "settings\nm_config.ini", "Collect", "LastCommando"
+					MacroIniWrite LastCommando, "settings\nm_config.ini", "Collect", "LastCommando"
 					InputChickHealth:=100.00
-					IniWrite InputChickHealth, "settings\nm_config.ini", "Collect", "InputChickHealth"
+					MacroIniWrite InputChickHealth, "settings\nm_config.ini", "Collect", "InputChickHealth"
 					intialHealthCheck:=0
 					break
 				}
@@ -15971,7 +15894,7 @@ nm_Bugrun(){
 						If (ElaspedCrabTime > 900000){
 							nm_setStatus("Time Limit", "Coco Crab")
 							LastCocoCrab:=nowUnix()-floor(129600*(1-(MonsterRespawnTime?MonsterRespawnTime:0)*0.01))+1800
-							IniWrite LastCocoCrab, "settings\nm_config.ini", "Collect", "LastCocoCrab"
+							MacroIniWrite LastCocoCrab, "settings\nm_config.ini", "Collect", "LastCocoCrab"
 							nm_endWalk()
 							Return
 						}
@@ -15980,7 +15903,7 @@ nm_Bugrun(){
 				}
 				else { ;No Crab try again in 2 hours
 					LastCocoCrab:=nowUnix()-floor(129600*(1-(MonsterRespawnTime?MonsterRespawnTime:0)*0.01))+7200
-					IniWrite LastCocoCrab, "settings\nm_config.ini", "Collect", "LastCocoCrab"
+					MacroIniWrite LastCocoCrab, "settings\nm_config.ini", "Collect", "LastCocoCrab"
 					nm_setStatus("Missing", "Coco Crab")
 				}
 
@@ -16002,8 +15925,8 @@ nm_Bugrun(){
 					TotalBossKills:=TotalBossKills+1
 					SessionBossKills:=SessionBossKills+1
 					PostSubmacroMessage("StatMonitor", 0x5555, 1, 1)
-					IniWrite TotalBossKills, "settings\nm_config.ini", "Status", "TotalBossKills"
-					IniWrite SessionBossKills, "settings\nm_config.ini", "Status", "SessionBossKills"
+					MacroIniWrite TotalBossKills, "settings\nm_config.ini", "Status", "TotalBossKills"
+					MacroIniWrite SessionBossKills, "settings\nm_config.ini", "Status", "SessionBossKills"
 					nm_setStatus("Looting", "Coco Crab")
 					nm_loot(9, 4, "right")
 					nm_loot(9, 4, "left")
@@ -16012,12 +15935,12 @@ nm_Bugrun(){
 					nm_loot(9, 4, "right")
 					nm_loot(9, 4, "left")
 					LastCocoCrab:=nowUnix()
-					IniWrite LastCocoCrab, "settings\nm_config.ini", "Collect", "LastCocoCrab"
+					MacroIniWrite LastCocoCrab, "settings\nm_config.ini", "Collect", "LastCocoCrab"
 					break
 				}
 				else if (A_Index = 2) { ;crab kill failed, try again in 30 mins
 					LastCocoCrab:=nowUnix()-floor(129600*(1-(MonsterRespawnTime?MonsterRespawnTime:0)*0.01))+1800
-					IniWrite LastCocoCrab, "settings\nm_config.ini", "Collect", "LastCocoCrab"
+					MacroIniWrite LastCocoCrab, "settings\nm_config.ini", "Collect", "LastCocoCrab"
 					nm_setStatus("Failed", "Coco Crab")
 				}
 			}
@@ -16034,7 +15957,7 @@ nm_Mondo(){
 		mondobuff := nm_imgSearch("mondobuff.png",50,"buff")
 		If (mondobuff[1] = 0) {
 			LastMondoBuff:=nowUnix()
-			IniWrite LastMondoBuff, "settings\nm_config.ini", "Collect", "LastMondoBuff"
+			MacroIniWrite LastMondoBuff, "settings\nm_config.ini", "Collect", "LastMondoBuff"
 			return
 		}
 		repeat:=1
@@ -16210,7 +16133,7 @@ nm_Mondo(){
 
 		}
 		LastMondoBuff:=nowUnix()
-		IniWrite LastMondoBuff, "settings\nm_config.ini", "Collect", "LastMondoBuff"
+		MacroIniWrite LastMondoBuff, "settings\nm_config.ini", "Collect", "LastMondoBuff"
 	}
 }
 nm_GoGather(){
@@ -16407,7 +16330,7 @@ nm_GoGather(){
 				MPlanterGatherDetectionTime:=0
 
 				; write currentfield to file as LastPlanterGatherSlot, to read on next loop
-				IniWrite LastPlanterGatherSlot, "settings\nm_config.ini", "Planters", "LastPlanterGatherSlot"
+				MacroIniWrite LastPlanterGatherSlot, "settings\nm_config.ini", "Planters", "LastPlanterGatherSlot"
 
 				break
 			}
@@ -16602,7 +16525,7 @@ nm_GoGather(){
 				if(PFieldBoosted && (nowUnix()-GatherFieldBoostedStart)>525 && (nowUnix()-GatherFieldBoostedStart)<900 && (nowUnix()-LastGlitter)>900 && GlitterKey!="none" && fieldOverrideReason="None") { ;between 9 and 15 mins (-minus an extra 15 seconds)
 					Send "{" GlitterKey "}"
 					LastGlitter:=nowUnix()
-					IniWrite LastGlitter, "settings\nm_config.ini", "Boost", "LastGlitter"
+					MacroIniWrite LastGlitter, "settings\nm_config.ini", "Boost", "LastGlitter"
 				}
 				nm_autoFieldBoost(FieldName)
 				nm_fieldBoostGlitter()
@@ -16633,14 +16556,14 @@ nm_GoGather(){
 					if((BackpackPercentFiltered>=(FieldUntilPack < 90 ? 98 : FieldUntilPack-2)) && ((nowUnix()-LastMicroConverter)>30) && ((MicroConverterKey!="none" && !PFieldBoosted) || (MicroConverterKey!="none" && PFieldBoosted && GatherFieldBoosted))) { ;30 seconds cooldown
 						Send "{" MicroConverterKey "}"
 						LastMicroConverter:=nowUnix()
-						IniWrite LastMicroConverter, "settings\nm_config.ini", "Boost", "LastMicroConverter"
+						MacroIniWrite LastMicroConverter, "settings\nm_config.ini", "Boost", "LastMicroConverter"
 					} else if ((nowUnix()-LastMicroConverter)>10) {
 						interruptReason := "Backpack exceeds " .  FieldUntilPack . " percent"
 						;use glitter early if boosted and close to glitter time
 						if(PFieldBoosted && (nowUnix()-GatherFieldBoostedStart)>600 && (nowUnix()-GatherFieldBoostedStart)<900 && (nowUnix()-LastGlitter)>900 && GlitterKey!="none" && (fieldOverrideReason="None" || fieldOverrideReason="Boost")){ ;between 10 and 15 mins
 							Send "{" GlitterKey "}"
 							LastGlitter:=nowUnix()
-							IniWrite LastGlitter, "settings\nm_config.ini", "Boost", "LastGlitter"
+							MacroIniWrite LastGlitter, "settings\nm_config.ini", "Boost", "LastGlitter"
 						}
 						break
 					}
@@ -16778,7 +16701,7 @@ nm_GoGather(){
 				nm_setStatus("Warning", "Unable to confirm hive!")
 			
 			LastWhirligig:=nowUnix()
-			IniWrite LastWhirligig, "settings\nm_config.ini", "Boost", "LastWhirligig"
+			MacroIniWrite LastWhirligig, "settings\nm_config.ini", "Boost", "LastWhirligig"
 			nm_convert() ;convert all pollen, then reset if needed.
 		} else {
 			nm_setStatus("Warning", "No Whirligigs")
@@ -16796,7 +16719,7 @@ nm_gather(pattern, index, patternsize:="M", reps:=1, facingcorner:=0){
 	if !patterns.Has(pattern) {
 		global FieldPattern
 		nm_setStatus("Error", "Pattern '" pattern "' does not exist!`nChanged back to '" (FieldPattern := pattern := StandardFieldDefault[FieldName]["pattern"]) "'")
-		IniWrite FieldDefault[FieldName]["pattern"] := pattern, "settings\field_config.ini", FieldName, "pattern"
+		MacroIniWrite FieldDefault[FieldName]["pattern"] := pattern, "settings\field_config.ini", FieldName, "pattern"
 	}
 	if (pattern = "Token" && index = 1 && IniRead("settings\token_pattern.ini", FieldName, "Geometry", "") = "")
 		nm_setStatus("Token Setup", "Calibration required for " FieldName " - run TOKEN-CALIBRATE.bat")
@@ -16912,6 +16835,8 @@ nm_createWalk(movement, name:="", vars:="") ; this function generates the 'walk'
 	OnExit(ExitFunc)
 
 	#Include "%A_ScriptDir%\lib"
+#Include "MacroConfig.ahk"
+#Include "MacroIpc.ahk"
 	#Include "Gdip_All.ahk"
 	#Include "Gdip_ImageSearch.ahk"
 	#Include "HyperSleep.ahk"
@@ -17139,7 +17064,7 @@ nm_convert(){
 			if ((ballooncomplete = 1) || (Gdip_ImageSearch(pBMScreen, bitmaps["hiveballoon"], , windowWidth//2, windowHeight-offsetY-36-400, , , 40, , 3) = 1)) {
 				Gdip_DisposeImage(pBMScreen)
 				nm_setStatus("Converting", "Balloon Refreshed")
-				IniWrite LastConvertBalloon:=nowUnix(), "settings\nm_config.ini", "Settings", "LastConvertBalloon"
+				MacroIniWrite LastConvertBalloon:=nowUnix(), "settings\nm_config.ini", "Settings", "LastConvertBalloon"
 				PostSubmacroMessage("background", 0x5554, 6, LastConvertBalloon)
 				strikes := 10
 				break
@@ -17163,7 +17088,7 @@ nm_convert(){
 				if(((EnzymesKey!="none") && (!PFieldBoosted || (PFieldBoosted && GatherFieldBoosted))) && (nowUnix()-LastEnzymes)>600 && (inactiveHoney = 0)) {
 					Send "{" EnzymesKey "}"
 					LastEnzymes:=nowUnix()
-					IniWrite LastEnzymes, "settings\nm_config.ini", "Boost", "LastEnzymes"
+					MacroIniWrite LastEnzymes, "settings\nm_config.ini", "Boost", "LastEnzymes"
 				}
 				if (BalloonConvertTime>60 && inactiveHoney>30) {
 					nm_setStatus("Interrupted", "Inactive Honey")
@@ -17200,7 +17125,7 @@ nm_convert(){
 			if(ballooncomplete){
 				duration := DurationFromSeconds(BalloonConvertTime, "mm:ss")
 				nm_setStatus("Converting", "Balloon Refreshed`nTime: " duration)
-				IniWrite LastConvertBalloon:=nowUnix(), "settings\nm_config.ini", "Settings", "LastConvertBalloon"
+				MacroIniWrite LastConvertBalloon:=nowUnix(), "settings\nm_config.ini", "Settings", "LastConvertBalloon"
 				PostSubmacroMessage("background", 0x5554, 6, LastConvertBalloon)
 			}
 		}
@@ -17600,8 +17525,8 @@ DisconnectCheck(testCheck := 0)
 		TotalDisconnects:=TotalDisconnects+1
 		SessionDisconnects:=SessionDisconnects+1
 		PostSubmacroMessage("StatMonitor", 0x5555, 6, 1)
-		IniWrite TotalDisconnects, "settings\nm_config.ini", "Status", "TotalDisconnects"
-		IniWrite SessionDisconnects, "settings\nm_config.ini", "Status", "SessionDisconnects"
+		MacroIniWrite TotalDisconnects, "settings\nm_config.ini", "Status", "TotalDisconnects"
+		MacroIniWrite SessionDisconnects, "settings\nm_config.ini", "Status", "SessionDisconnects"
 		nm_setStatus("Disconnected", "Reconnecting")
 	}
 
@@ -17623,13 +17548,21 @@ DisconnectCheck(testCheck := 0)
 
 	; main reconnect loop
 	usingBrowser := false
+	deadline := A_TickCount + 420000
 	Loop {
+		if A_TickCount >= deadline {
+			nm_setStatus("Error", "Reconnect retry limit reached. Check Roblox and server availability.")
+			stop()
+			return -1
+		}
 		;Decide Server
 		server := ((A_Index <= 20) && PossibleServers.Has(n := (A_Index-1)//5 + 1)) ? n : ((PublicFallback = 0) && (n := ObjMinIndex(PossibleServers))) ? n : 0
 		;tooltip(reconnect_debug := "server: " server "(" ServerLabels[server] " : " PossibleServers[server]["type"] "): [" A_Index "]`n" PossibleServers[server]["code"])
 		;Wait For Success
 		i := A_Index, success := 0
 		Loop 5 {
+			if A_TickCount >= deadline
+				break
 			;Close browser tabs if browser was used
 			if usingBrowser
 				CloseBrowserTabs()
@@ -17665,6 +17598,8 @@ DisconnectCheck(testCheck := 0)
 			}
 			;STAGE 1 - wait for Roblox window
 			Loop 240 {
+				if A_TickCount >= deadline
+					break 2
 				if GetRobloxHWND() {
 					ActivateRoblox()
 					nm_setStatus("Detected", "Roblox Open")
@@ -17678,6 +17613,8 @@ DisconnectCheck(testCheck := 0)
 			}
 			;STAGE 2 - wait for loading screen (or loaded game)
 			Loop 180 {
+				if A_TickCount >= deadline
+					break 2
 				ActivateRoblox()
 				if !GetRobloxClientPos() {
 					nm_setStatus("Warning", "Disconnected during Reconnect")
@@ -17709,6 +17646,8 @@ DisconnectCheck(testCheck := 0)
 			}
 			;STAGE 3 - wait for loaded game
 			Loop 180 {
+				if A_TickCount >= deadline
+					break 2
 				ActivateRoblox()
 				if !GetRobloxClientPos() {
 					nm_setStatus("Warning", "Disconnected during Reconnect")
@@ -17748,15 +17687,15 @@ DisconnectCheck(testCheck := 0)
 			Sleep 500
 
 			LastClock:=nowUnix()
-			IniWrite LastClock, "settings\nm_config.ini", "Collect", "LastClock"
+			MacroIniWrite LastClock, "settings\nm_config.ini", "Collect", "LastClock"
 			if (beesmasActive)
 			{
 				LastGingerbread += ReconnectDuration ? ReconnectDuration : 300
-				IniWrite LastGingerbread, "settings\nm_config.ini", "Collect", "LastGingerbread"
+				MacroIniWrite LastGingerbread, "settings\nm_config.ini", "Collect", "LastGingerbread"
 			}
 			Loop 3 {
 				PlanterHarvestTime%A_Index% += PlanterName%A_Index% ? (ReconnectDuration ? ReconnectDuration : 300) : 0
-				IniWrite PlanterHarvestTime%A_Index%, "settings\nm_config.ini", "Planters", "PlanterHarvestTime" A_Index
+				MacroIniWrite PlanterHarvestTime%A_Index%, "settings\nm_config.ini", "Planters", "PlanterHarvestTime" A_Index
 			}
 
 			if (server > 1) ; swap PrivServer and FallbackServer - original PrivServer probably has an issue
@@ -17765,8 +17704,8 @@ DisconnectCheck(testCheck := 0)
 				temp := PrivServer, PrivServer := FallbackServer%n%, FallbackServer%n% := temp
 				MainGui["PrivServer"].Value := PrivServer
 				MainGui["FallbackServer" n].Value := FallbackServer%n%
-				IniWrite PrivServer, "settings\nm_config.ini", "Settings", "PrivServer"
-				IniWrite FallbackServer%n%, "settings\nm_config.ini", "Settings", "FallbackServer" n
+				MacroIniWrite PrivServer, "settings\nm_config.ini", "Settings", "PrivServer"
+				MacroIniWrite FallbackServer%n%, "settings\nm_config.ini", "Settings", "FallbackServer" n
 				PostSubmacroMessage("Status", 0x5553, 10, 6)
 			}
 			PostSubmacroMessage("Status", 0x5552, 221, (server = 0))
@@ -17952,7 +17891,7 @@ nm_claimHiveSlot(){
 					HiveConfirmed := 1
 					HiveSlot := preferred
 					MainGui["HiveSlot"].Text := HiveSlot
-					IniWrite HiveSlot, "settings\nm_config.ini", "Settings", "HiveSlot"
+					MacroIniWrite HiveSlot, "settings\nm_config.ini", "Settings", "HiveSlot"
 					nm_setStatus("Claimed", "Hive Slot " HiveSlot)
 					MouseMove windowX+350, windowY+offsetY+100
 					return 1
@@ -18056,7 +17995,7 @@ nm_claimHiveSlot(){
 	HiveConfirmed := 1
 	;update hive slot
 	MainGui["HiveSlot"].Text := HiveSlot
-	IniWrite HiveSlot, "settings\nm_config.ini", "Settings", "HiveSlot"
+	MacroIniWrite HiveSlot, "settings\nm_config.ini", "Settings", "HiveSlot"
 	nm_setStatus("Claimed", "Hive Slot " HiveSlot)
 	MouseMove windowX+350, windowY+offsetY+100
 
@@ -18365,7 +18304,7 @@ VBEnd(vic){
 	if vic.result = VBResults.success {
 		nm_IncrementStat("ViciousKills")
 
-		IniWrite((VBLastKilled:=nowUnix()), "settings\nm_config.ini", "Collect", "VBLastKilled")
+		MacroIniWrite((VBLastKilled:=nowUnix()), "settings\nm_config.ini", "Collect", "VBLastKilled")
 		return 1
 	}
 }
@@ -18520,8 +18459,8 @@ nm_IncrementStat(stat, amount:=1){ ; //todo: add to Quests/Bugrun when they are 
 		,"QuestsDone",5
 		,"Disconnects",6
 	)
-	IniWrite (++Total%stat%), "settings\nm_config.ini", "Status", "Total" stat
-	IniWrite (++Session%stat%), "settings\nm_config.ini", "Status", "Session" stat
+	MacroIniWrite (++Total%stat%), "settings\nm_config.ini", "Status", "Total" stat
+	MacroIniWrite (++Session%stat%), "settings\nm_config.ini", "Status", "Session" stat
 	PostSubmacroMessage("StatMonitor", 0x5555, StatEnum[stat], amount)
 }
 nm_hotbar(boost:=0){
@@ -18542,7 +18481,7 @@ nm_hotbar(boost:=0){
 			HotkeyNum:=ActiveHotkeys[key][2]
 			send "{sc00" HotkeyNum+1 "}"
 			LastHotkeyN:=nowUnix()
-			IniWrite LastHotkeyN, "settings\nm_config.ini", "Boost", "LastHotkey" HotkeyNum
+			MacroIniWrite LastHotkeyN, "settings\nm_config.ini", "Boost", "LastHotkey" HotkeyNum
 			ActiveHotkeys[key][4]:=LastHotkeyN
 			break
 		}
@@ -18551,7 +18490,7 @@ nm_hotbar(boost:=0){
 			HotkeyNum:=ActiveHotkeys[key][2]
 			send "{sc00" HotkeyNum+1 "}"
 			LastHotkeyN:=nowUnix()
-			IniWrite LastHotkeyN, "settings\nm_config.ini", "Boost", "LastHotkey" HotkeyNum
+			MacroIniWrite LastHotkeyN, "settings\nm_config.ini", "Boost", "LastHotkey" HotkeyNum
 			ActiveHotkeys[key][4]:=LastHotkeyN
 			break
 		}
@@ -18560,7 +18499,7 @@ nm_hotbar(boost:=0){
 			HotkeyNum:=ActiveHotkeys[key][2]
 			send "{sc00" HotkeyNum+1 "}"
 			LastHotkeyN:=nowUnix()
-			IniWrite LastHotkeyN, "settings\nm_config.ini", "Boost", "LastHotkey" HotkeyNum
+			MacroIniWrite LastHotkeyN, "settings\nm_config.ini", "Boost", "LastHotkey" HotkeyNum
 			ActiveHotkeys[key][4]:=LastHotkeyN
 			break
 		}
@@ -18569,7 +18508,7 @@ nm_hotbar(boost:=0){
 			HotkeyNum:=ActiveHotkeys[key][2]
 			send "{sc00" HotkeyNum+1 "}"
 			LastHotkeyN:=nowUnix()
-			IniWrite LastHotkeyN, "settings\nm_config.ini", "Boost", "LastHotkey" HotkeyNum
+			MacroIniWrite LastHotkeyN, "settings\nm_config.ini", "Boost", "LastHotkey" HotkeyNum
 			if(ActiveHotkeys[key][3]<=10) {
 				ActiveHotkeys[key][4]:=LastHotkeyN+10
 			} else {
@@ -18582,7 +18521,7 @@ nm_hotbar(boost:=0){
 			HotkeyNum:=ActiveHotkeys[key][2]
 			send "{sc00" HotkeyNum+1 "}"
 			LastHotkeyN:=nowUnix()
-			IniWrite LastHotkeyN, "settings\nm_config.ini", "Boost", "LastHotkey" HotkeyNum
+			MacroIniWrite LastHotkeyN, "settings\nm_config.ini", "Boost", "LastHotkey" HotkeyNum
 			ActiveHotkeys[key][4]:=LastHotkeyN
 			break
 		}
@@ -18636,7 +18575,7 @@ nm_hotbar(boost:=0){
 					if ((num != "") && (num < HotbarMax%HotkeyNum%)) {
 						send "{sc00" HotkeyNum+1 "}"
 						LastHotkeyN:=nowUnix()
-						IniWrite LastHotkeyN, "settings\nm_config.ini", "Boost", "LastHotkey" HotkeyNum
+						MacroIniWrite LastHotkeyN, "settings\nm_config.ini", "Boost", "LastHotkey" HotkeyNum
 						ActiveHotkeys[key][4]:=LastHotkeyN
 						break
 					}
@@ -18734,7 +18673,7 @@ nm_HoneyQuest(){
 				Gdip_DisposeImage(pBMLog), Gdip_DisposeImage(pBMScreen)
 				break
 			}
-			Gdip_DisposeImage(pBMLog), pBMLog := Gdip_CloneBitmap(pBMScreen), Gdip_DisposeImage(pBMScreen)
+			Gdip_DisposeImage(pBMLog), pBMLog := pBMScreen
 		}
 	}
 	Sleep 500
@@ -18780,7 +18719,7 @@ nm_HoneyQuest(){
 			completeness:="Unknown"
 		}
 		honeyProgress:=("Honey Tokens: " . completeness)
-		IniWrite honeyProgress, "settings\nm_config.ini", "Quests", "HoneyQuestProgress"
+		MacroIniWrite honeyProgress, "settings\nm_config.ini", "Quests", "HoneyQuestProgress"
 		MainGui["HoneyQuestProgress"].Text := StrReplace(honeyProgress, "|", "`n")
 	}
 	if(HoneyQuestComplete)
@@ -18817,47 +18756,42 @@ nm_PolarQuestProg(){
 	hwnd := GetRobloxHWND()
 	offsetY := GetYOffset(hwnd)
 	;search for polar quest
-	ocrQuest := ""
-	Loop 70
-	{
+	ocrQuest := "", pBMLog := 0
+	questDeadline := A_TickCount + 25000
+	Loop 70 {
+		Qfound := [1, 0, 0]
+		if A_TickCount >= questDeadline {
+			if pBMLog
+				Gdip_DisposeImage(pBMLog)
+			break
+		}
 		GetRobloxClientPos(hwnd)
 		questPanelTop := 150
-		questPanelHeight := Max(560, windowHeight - 100) - questPanelTop
-		pPanel := Gdip_BitmapFromScreen(windowX "|" windowY+questPanelTop "|306|" questPanelHeight)
+		questPanelHeight := Min(windowHeight, Max(560, windowHeight-100)) - questPanelTop
+		pPanel := questPanelHeight > 0 ? Gdip_BitmapFromScreen(windowX "|" windowY+questPanelTop "|310|" questPanelHeight) : 0
 		if pPanel {
-			try heading := nm_PolarQuestTitle(pPanel, PolarBear)
-			catch
+			try {
 				heading := 0
-			finally Gdip_DisposeImage(pPanel)
-			if heading {
-				ocrQuest := heading.key
-				Qfound := [0, 0, heading.y + questPanelTop]
-				if (A_Index > 1)
+				try heading := nm_PolarQuestTitle(pPanel, PolarBear, questDeadline)
+				if heading {
+					ocrQuest := heading.key
+					Qfound := [0, 0, heading.y + questPanelTop]
+				} else {
+					frame := GdipSearchFrame(pPanel)
+					try {
+						for asset in ["polar_bear.png", "polar_bear2.png", "polar_bear3.png", "polar_bear_current.png"] {
+							Qfound := nm_FindAssetInFrame(frame, asset, asset = "polar_bear_current.png" ? 25 : 50, 0, questPanelTop)
+							if Qfound[1] = 0
+								break
+						}
+					} finally frame.Close()
+				}
+			} finally Gdip_DisposeImage(pPanel)
+			if Qfound[1] = 0 {
+				if pBMLog
 					Gdip_DisposeImage(pBMLog)
 				break
 			}
-		}
-		Qfound:=nm_imgSearch("polar_bear.png",50,"quest")
-		if (Qfound[1]=0) {
-			if (A_Index > 1)
-				Gdip_DisposeImage(pBMLog)
-			break
-		}
-
-		Qfound:=nm_imgSearch("polar_bear2.png",50,"quest")
-		if (Qfound[1]=0) {
-			if (A_Index > 1)
-				Gdip_DisposeImage(pBMLog)
-			break
-		}
-
-		Qfound:=nm_imgSearch("polar_bear3.png",50,"quest")
-		if (Qfound[1] != 0)
-			Qfound := nm_imgSearch("polar_bear_current.png", 25, "quest")
-		if (Qfound[1]=0) {
-			if (A_Index > 1)
-				Gdip_DisposeImage(pBMLog)
-			break
 		}
 
 		ActivateRoblox()
@@ -18884,7 +18818,7 @@ nm_PolarQuestProg(){
 				Gdip_DisposeImage(pBMLog), Gdip_DisposeImage(pBMScreen)
 				break
 			}
-			Gdip_DisposeImage(pBMLog), pBMLog := Gdip_CloneBitmap(pBMScreen), Gdip_DisposeImage(pBMScreen)
+			Gdip_DisposeImage(pBMLog), pBMLog := pBMScreen
 		}
 	}
 	Sleep 500
@@ -19005,7 +18939,7 @@ nm_PolarQuestProg(){
 			else
 				polarProgress:=(polarProgress . newline . action . " " . (where = "None" ? "Any" : where) . ": " . completeness)
 		}
-		IniWrite polarProgress, "settings\nm_config.ini", "Quests", "PolarQuestProgress"
+		MacroIniWrite polarProgress, "settings\nm_config.ini", "Quests", "PolarQuestProgress"
 		MainGui["PolarQuestProgress"].Text := StrReplace(polarProgress, "|", "`n")
 		if(QuestLadybugs=0 && QuestRhinoBeetles=0 && QuestSpider=0 && QuestMantis=0 && QuestScorpions=0 && QuestWerewolf=0 && QuestGatherField="None"){
 			PolarQuestComplete:=1
@@ -19030,8 +18964,8 @@ nm_PolarQuest(){
 			TotalQuestsComplete:=TotalQuestsComplete+1
 			SessionQuestsComplete:=SessionQuestsComplete+1
 			PostSubmacroMessage("StatMonitor", 0x5555, 5, 1)
-			IniWrite TotalQuestsComplete, "settings\nm_config.ini", "Status", "TotalQuestsComplete"
-			IniWrite SessionQuestsComplete, "settings\nm_config.ini", "Status", "SessionQuestsComplete"
+			MacroIniWrite TotalQuestsComplete, "settings\nm_config.ini", "Status", "TotalQuestsComplete"
+			MacroIniWrite SessionQuestsComplete, "settings\nm_config.ini", "Status", "SessionQuestsComplete"
 		}
 	}
 	;do quest stuff
@@ -19053,8 +18987,8 @@ nm_PolarQuest(){
 				TotalQuestsComplete:=TotalQuestsComplete+1
 				SessionQuestsComplete:=SessionQuestsComplete+1
 				PostSubmacroMessage("StatMonitor", 0x5555, 5, 1)
-				IniWrite TotalQuestsComplete, "settings\nm_config.ini", "Status", "TotalQuestsComplete"
-				IniWrite SessionQuestsComplete, "settings\nm_config.ini", "Status", "SessionQuestsComplete"
+				MacroIniWrite TotalQuestsComplete, "settings\nm_config.ini", "Status", "TotalQuestsComplete"
+				MacroIniWrite SessionQuestsComplete, "settings\nm_config.ini", "Status", "SessionQuestsComplete"
 			}
 		}
 	}
@@ -19121,7 +19055,7 @@ nm_RileyQuestProg(){
 				Gdip_DisposeImage(pBMLog), Gdip_DisposeImage(pBMScreen)
 				break
 			}
-			Gdip_DisposeImage(pBMLog), pBMLog := Gdip_CloneBitmap(pBMScreen), Gdip_DisposeImage(pBMScreen)
+			Gdip_DisposeImage(pBMLog), pBMLog := pBMScreen
 		}
 	}
 	Sleep 500
@@ -19274,7 +19208,7 @@ nm_RileyQuestProg(){
 			else
 				rileyProgress:=(rileyProgress . newline . action . " " . (where = "None" ? "Any" : where) . ": " . completeness)
 		}
-		IniWrite rileyProgress, "settings\nm_config.ini", "Quests", "RileyQuestProgress"
+		MacroIniWrite rileyProgress, "settings\nm_config.ini", "Quests", "RileyQuestProgress"
 		MainGui["RileyQuestProgress"].Text := StrReplace(rileyProgress, "|", "`n")
 		if(RileyLadybugs=0 && RileyScorpions=0 && RileyAll=0 && QuestGatherField="None" && QuestAnt=0 && QuestRedBoost=0 && QuestFeed="None" && QuestRedAnyField=0){
 			RileyQuestComplete:=1
@@ -19302,8 +19236,8 @@ nm_RileyQuest(){
 			TotalQuestsComplete:=TotalQuestsComplete+1
 			SessionQuestsComplete:=SessionQuestsComplete+1
 			PostSubmacroMessage("StatMonitor", 0x5555, 5, 1)
-			IniWrite TotalQuestsComplete, "settings\nm_config.ini", "Status", "TotalQuestsComplete"
-			IniWrite SessionQuestsComplete, "settings\nm_config.ini", "Status", "SessionQuestsComplete"
+			MacroIniWrite TotalQuestsComplete, "settings\nm_config.ini", "Status", "TotalQuestsComplete"
+			MacroIniWrite SessionQuestsComplete, "settings\nm_config.ini", "Status", "SessionQuestsComplete"
 		}
 	}
 	if(RileyQuestComplete!=1){
@@ -19329,8 +19263,8 @@ nm_RileyQuest(){
 				TotalQuestsComplete:=TotalQuestsComplete+1
 				SessionQuestsComplete:=SessionQuestsComplete+1
 				PostSubmacroMessage("StatMonitor", 0x5555, 5, 1)
-				IniWrite TotalQuestsComplete, "settings\nm_config.ini", "Status", "TotalQuestsComplete"
-				IniWrite SessionQuestsComplete, "settings\nm_config.ini", "Status", "SessionQuestsComplete"
+				MacroIniWrite TotalQuestsComplete, "settings\nm_config.ini", "Status", "TotalQuestsComplete"
+				MacroIniWrite SessionQuestsComplete, "settings\nm_config.ini", "Status", "SessionQuestsComplete"
 			}
 		}
 	}
@@ -19397,7 +19331,7 @@ nm_BuckoQuestProg(){
 				Gdip_DisposeImage(pBMLog), Gdip_DisposeImage(pBMScreen)
 				break
 			}
-			Gdip_DisposeImage(pBMLog), pBMLog := Gdip_CloneBitmap(pBMScreen), Gdip_DisposeImage(pBMScreen)
+			Gdip_DisposeImage(pBMLog), pBMLog := pBMScreen
 		}
 	}
 	Sleep 500
@@ -19550,7 +19484,7 @@ nm_BuckoQuestProg(){
 			else
 				buckoProgress:=(buckoProgress . newline . action . " " . (where = "None" ? "Any" : where) . ": " . completeness)
 		}
-		IniWrite buckoProgress, "settings\nm_config.ini", "Quests", "BuckoQuestProgress"
+		MacroIniWrite buckoProgress, "settings\nm_config.ini", "Quests", "BuckoQuestProgress"
 		MainGui["BuckoQuestProgress"].Text := StrReplace(buckoProgress, "|", "`n")
 		if(BuckoRhinoBeetles=0 && BuckoMantis=0 && QuestGatherField="None" && QuestAnt=0 && QuestBlueBoost=0 && QuestFeed="None" && QuestBlueAnyField=0) {
 				BuckoQuestComplete:=1
@@ -19578,8 +19512,8 @@ nm_BuckoQuest(){
 			TotalQuestsComplete:=TotalQuestsComplete+1
 			SessionQuestsComplete:=SessionQuestsComplete+1
 			PostSubmacroMessage("StatMonitor", 0x5555, 5, 1)
-			IniWrite TotalQuestsComplete, "settings\nm_config.ini", "Status", "TotalQuestsComplete"
-			IniWrite SessionQuestsComplete, "settings\nm_config.ini", "Status", "SessionQuestsComplete"
+			MacroIniWrite TotalQuestsComplete, "settings\nm_config.ini", "Status", "TotalQuestsComplete"
+			MacroIniWrite SessionQuestsComplete, "settings\nm_config.ini", "Status", "SessionQuestsComplete"
 		}
 	}
 	if(BuckoQuestComplete!=1){
@@ -19605,8 +19539,8 @@ nm_BuckoQuest(){
 				TotalQuestsComplete:=TotalQuestsComplete+1
 				SessionQuestsComplete:=SessionQuestsComplete+1
 				PostSubmacroMessage("StatMonitor", 0x5555, 5, 1)
-				IniWrite TotalQuestsComplete, "settings\nm_config.ini", "Status", "TotalQuestsComplete"
-				IniWrite SessionQuestsComplete, "settings\nm_config.ini", "Status", "SessionQuestsComplete"
+				MacroIniWrite TotalQuestsComplete, "settings\nm_config.ini", "Status", "TotalQuestsComplete"
+				MacroIniWrite SessionQuestsComplete, "settings\nm_config.ini", "Status", "SessionQuestsComplete"
 			}
 		}
 	}
@@ -19697,7 +19631,7 @@ nm_BlackQuestProg(){
 				Gdip_DisposeImage(pBMLog), Gdip_DisposeImage(pBMScreen)
 				break
 			}
-			Gdip_DisposeImage(pBMLog), pBMLog := Gdip_CloneBitmap(pBMScreen), Gdip_DisposeImage(pBMScreen)
+			Gdip_DisposeImage(pBMLog), pBMLog := pBMScreen
 		}
 	}
 	Sleep 500
@@ -19836,7 +19770,7 @@ nm_BlackQuestProg(){
 			else
 				blackProgress:=(blackProgress . newline . action . " " . (where = "None" ? "Any" : where) . ": " . completeness)
 		}
-		IniWrite blackProgress, "settings\nm_config.ini", "Quests", "BlackQuestProgress"
+		MacroIniWrite blackProgress, "settings\nm_config.ini", "Quests", "BlackQuestProgress"
 		MainGui["BlackQuestProgress"].Text := StrReplace(blackProgress, "|", "`n")
 		if(QuestGatherField="None" && QuestBlackAnyField=0) {
 			BlackQuestComplete:=1
@@ -19858,11 +19792,11 @@ nm_BlackQuest(){
 			TotalQuestsComplete:=TotalQuestsComplete+1
 			SessionQuestsComplete:=SessionQuestsComplete+1
 			PostSubmacroMessage("StatMonitor", 0x5555, 5, 1)
-			IniWrite TotalQuestsComplete, "settings\nm_config.ini", "Status", "TotalQuestsComplete"
-			IniWrite SessionQuestsComplete, "settings\nm_config.ini", "Status", "SessionQuestsComplete"
+			MacroIniWrite TotalQuestsComplete, "settings\nm_config.ini", "Status", "TotalQuestsComplete"
+			MacroIniWrite SessionQuestsComplete, "settings\nm_config.ini", "Status", "SessionQuestsComplete"
 		}
 		LastBlackQuest:=nowUnix()
-		IniWrite LastBlackQuest, "settings\nm_config.ini", "Quests", "LastBlackQuest"
+		MacroIniWrite LastBlackQuest, "settings\nm_config.ini", "Quests", "LastBlackQuest"
 	}
 }
 nm_BrownQuestProg(){
@@ -19930,7 +19864,7 @@ nm_BrownQuestProg(){
 						else
 							continue 2 ; if not detected in top half, search rest
 					}
-					Gdip_DisposeImage(pBMLog), pBMLog := Gdip_CloneBitmap(pBMScreen), Gdip_DisposeImage(pBMScreen)
+					Gdip_DisposeImage(pBMLog), pBMLog := pBMScreen
 				}
 			}
 		}
@@ -20095,7 +20029,7 @@ nm_BrownQuestProg(){
 	}
 	brownProgress := (BrownQuest := LTrim(BrownQuest, "-")) . brownProgress
 
-	IniWrite brownProgress, "settings\nm_config.ini", "Quests", "BrownQuestProgress"
+	MacroIniWrite brownProgress, "settings\nm_config.ini", "Quests", "BrownQuestProgress"
 	MainGui["BrownQuestProgress"].Text := StrReplace(brownProgress, "|", "`n")
 	if(QuestGatherField="None") {
 		BrownQuestComplete:=1
@@ -20116,11 +20050,11 @@ nm_BrownQuest(){
 			TotalQuestsComplete:=TotalQuestsComplete+1
 			SessionQuestsComplete:=SessionQuestsComplete+1
 			PostSubmacroMessage("StatMonitor", 0x5555, 5, 1)
-			IniWrite TotalQuestsComplete, "settings\nm_config.ini", "Status", "TotalQuestsComplete"
-			IniWrite SessionQuestsComplete, "settings\nm_config.ini", "Status", "SessionQuestsComplete"
+			MacroIniWrite TotalQuestsComplete, "settings\nm_config.ini", "Status", "TotalQuestsComplete"
+			MacroIniWrite SessionQuestsComplete, "settings\nm_config.ini", "Status", "SessionQuestsComplete"
 		}
 		LastBrownQuest:=nowUnix()
-		IniWrite LastBrownQuest, "settings\nm_config.ini", "Quests", "LastBrownQuest"
+		MacroIniWrite LastBrownQuest, "settings\nm_config.ini", "Quests", "LastBrownQuest"
 	}
 }
 nm_Feed(food){
@@ -20213,12 +20147,12 @@ nm_bugDeathCheck(){
 		If (searchRet[1] = 0) {
 			BugDeathCheckLockout:=nowUnix()
 			LastBugrunLadybugs:=nowUnix()
-			IniWrite LastBugrunLadybugs, "settings\nm_config.ini", "Collect", "LastBugrunLadybugs"
+			MacroIniWrite LastBugrunLadybugs, "settings\nm_config.ini", "Collect", "LastBugrunLadybugs"
 			TotalBugKills:=TotalBugKills+1
 			SessionBugKills:=SessionBugKills+1
 			PostSubmacroMessage("StatMonitor", 0x5555, 3, 1)
-			IniWrite TotalBugKills, "settings\nm_config.ini", "Status", "TotalBugKills"
-			IniWrite SessionBugKills, "settings\nm_config.ini", "Status", "SessionBugKills"
+			MacroIniWrite TotalBugKills, "settings\nm_config.ini", "Status", "TotalBugKills"
+			MacroIniWrite SessionBugKills, "settings\nm_config.ini", "Status", "SessionBugKills"
 		}
 	}
 	;rhino beetles
@@ -20227,7 +20161,7 @@ nm_bugDeathCheck(){
 		If (searchRet[1] = 0) {
 			BugDeathCheckLockout:=nowUnix()
 			LastBugrunRhinoBeetles:=nowUnix()
-			IniWrite LastBugrunRhinoBeetles, "settings\nm_config.ini", "Collect", "LastBugrunRhinoBeetles"
+			MacroIniWrite LastBugrunRhinoBeetles, "settings\nm_config.ini", "Collect", "LastBugrunRhinoBeetles"
 			if(InStr(objective,"bamboo")) {
 				TotalBugKills:=TotalBugKills+2
 				SessionBugKills:=SessionBugKills+2
@@ -20237,8 +20171,8 @@ nm_bugDeathCheck(){
 				SessionBugKills:=SessionBugKills+1
 				PostSubmacroMessage("StatMonitor", 0x5555, 3, 1)
 			}
-			IniWrite TotalBugKills, "settings\nm_config.ini", "Status", "TotalBugKills"
-			IniWrite SessionBugKills, "settings\nm_config.ini", "Status", "SessionBugKills"
+			MacroIniWrite TotalBugKills, "settings\nm_config.ini", "Status", "TotalBugKills"
+			MacroIniWrite SessionBugKills, "settings\nm_config.ini", "Status", "SessionBugKills"
 		}
 	}
 	;spider
@@ -20247,12 +20181,12 @@ nm_bugDeathCheck(){
 		If (searchRet[1] = 0) {
 			BugDeathCheckLockout:=nowUnix()
 			LastBugrunSpider:=nowUnix()
-			IniWrite LastBugrunSpider, "settings\nm_config.ini", "Collect", "LastBugrunSpider"
+			MacroIniWrite LastBugrunSpider, "settings\nm_config.ini", "Collect", "LastBugrunSpider"
 			TotalBugKills:=TotalBugKills+1
 			SessionBugKills:=SessionBugKills+1
 			PostSubmacroMessage("StatMonitor", 0x5555, 3, 1)
-			IniWrite TotalBugKills, "settings\nm_config.ini", "Status", "TotalBugKills"
-			IniWrite SessionBugKills, "settings\nm_config.ini", "Status", "SessionBugKills"
+			MacroIniWrite TotalBugKills, "settings\nm_config.ini", "Status", "TotalBugKills"
+			MacroIniWrite SessionBugKills, "settings\nm_config.ini", "Status", "SessionBugKills"
 		}
 	}
 	;mantis/rhino beetle
@@ -20261,24 +20195,24 @@ nm_bugDeathCheck(){
 		If (searchRet[1] = 0) {
 			BugDeathCheckLockout:=nowUnix()
 			LastBugrunMantis:=nowUnix()
-			IniWrite LastBugrunMantis, "settings\nm_config.ini", "Collect", "LastBugrunMantis"
+			MacroIniWrite LastBugrunMantis, "settings\nm_config.ini", "Collect", "LastBugrunMantis"
 			TotalBugKills:=TotalBugKills+1
 			SessionBugKills:=SessionBugKills+1
 			PostSubmacroMessage("StatMonitor", 0x5555, 3, 1)
-			IniWrite TotalBugKills, "settings\nm_config.ini", "Status", "TotalBugKills"
-			IniWrite SessionBugKills, "settings\nm_config.ini", "Status", "SessionBugKills"
+			MacroIniWrite TotalBugKills, "settings\nm_config.ini", "Status", "TotalBugKills"
+			MacroIniWrite SessionBugKills, "settings\nm_config.ini", "Status", "SessionBugKills"
 		}
 		searchRet := nm_imgSearch("rhino.png",30,"lowright")
 		If (searchRet[1] = 0) {
 			if(!BugrunMantisCheck)
 				BugDeathCheckLockout:=nowUnix()
 			LastBugrunRhinoBeetles:=nowUnix()
-			IniWrite LastBugrunRhinoBeetles, "settings\nm_config.ini", "Collect", "LastBugrunRhinoBeetles"
+			MacroIniWrite LastBugrunRhinoBeetles, "settings\nm_config.ini", "Collect", "LastBugrunRhinoBeetles"
 			TotalBugKills:=TotalBugKills+1
 			SessionBugKills:=SessionBugKills+1
 			PostSubmacroMessage("StatMonitor", 0x5555, 3, 1)
-			IniWrite TotalBugKills, "settings\nm_config.ini", "Status", "TotalBugKills"
-			IniWrite SessionBugKills, "settings\nm_config.ini", "Status", "SessionBugKills"
+			MacroIniWrite TotalBugKills, "settings\nm_config.ini", "Status", "TotalBugKills"
+			MacroIniWrite SessionBugKills, "settings\nm_config.ini", "Status", "SessionBugKills"
 		}
 	}
 	;mantis/werewolf
@@ -20287,23 +20221,23 @@ nm_bugDeathCheck(){
 		If (searchRet[1] = 0) {
 			BugDeathCheckLockout:=nowUnix()
 			LastBugrunMantis:=nowUnix()
-			IniWrite LastBugrunMantis, "settings\nm_config.ini", "Collect", "LastBugrunMantis"
+			MacroIniWrite LastBugrunMantis, "settings\nm_config.ini", "Collect", "LastBugrunMantis"
 			TotalBugKills:=TotalBugKills+2
 			SessionBugKills:=SessionBugKills+2
 			PostSubmacroMessage("StatMonitor", 0x5555, 3, 2)
-			IniWrite TotalBugKills, "settings\nm_config.ini", "Status", "TotalBugKills"
-			IniWrite SessionBugKills, "settings\nm_config.ini", "Status", "SessionBugKills"
+			MacroIniWrite TotalBugKills, "settings\nm_config.ini", "Status", "TotalBugKills"
+			MacroIniWrite SessionBugKills, "settings\nm_config.ini", "Status", "SessionBugKills"
 		}
 		searchRet := nm_imgSearch("werewolf.png",30,"lowright")
 		If (searchRet[1] = 0) {
 			BugDeathCheckLockout:=nowUnix()
 			LastBugrunWerewolf:=nowUnix()
-			IniWrite LastBugrunWerewolf, "settings\nm_config.ini", "Collect", "LastBugrunWerewolf"
+			MacroIniWrite LastBugrunWerewolf, "settings\nm_config.ini", "Collect", "LastBugrunWerewolf"
 			TotalBugKills:=TotalBugKills+1
 			SessionBugKills:=SessionBugKills+1
 			PostSubmacroMessage("StatMonitor", 0x5555, 3, 1)
-			IniWrite TotalBugKills, "settings\nm_config.ini", "Status", "TotalBugKills"
-			IniWrite SessionBugKills, "settings\nm_config.ini", "Status", "SessionBugKills"
+			MacroIniWrite TotalBugKills, "settings\nm_config.ini", "Status", "TotalBugKills"
+			MacroIniWrite SessionBugKills, "settings\nm_config.ini", "Status", "SessionBugKills"
 		}
 	}
 	;werewolf
@@ -20312,12 +20246,12 @@ nm_bugDeathCheck(){
 		If (searchRet[1] = 0) {
 			BugDeathCheckLockout:=nowUnix()
 			LastBugrunWerewolf:=nowUnix()
-			IniWrite LastBugrunWerewolf, "settings\nm_config.ini", "Collect", "LastBugrunWerewolf"
+			MacroIniWrite LastBugrunWerewolf, "settings\nm_config.ini", "Collect", "LastBugrunWerewolf"
 			TotalBugKills:=TotalBugKills+1
 			SessionBugKills:=SessionBugKills+1
 			PostSubmacroMessage("StatMonitor", 0x5555, 3, 1)
-			IniWrite TotalBugKills, "settings\nm_config.ini", "Status", "TotalBugKills"
-			IniWrite SessionBugKills, "settings\nm_config.ini", "Status", "SessionBugKills"
+			MacroIniWrite TotalBugKills, "settings\nm_config.ini", "Status", "TotalBugKills"
+			MacroIniWrite SessionBugKills, "settings\nm_config.ini", "Status", "SessionBugKills"
 		}
 	}
 	;scorpions
@@ -20326,12 +20260,12 @@ nm_bugDeathCheck(){
 		If (searchRet[1] = 0) {
 			BugDeathCheckLockout:=nowUnix()
 			LastBugrunScorpions:=nowUnix()
-			IniWrite LastBugrunScorpions, "settings\nm_config.ini", "Collect", "LastBugrunScorpions"
+			MacroIniWrite LastBugrunScorpions, "settings\nm_config.ini", "Collect", "LastBugrunScorpions"
 			TotalBugKills:=TotalBugKills+1
 			SessionBugKills:=SessionBugKills+1
 			PostSubmacroMessage("StatMonitor", 0x5555, 3, 1)
-			IniWrite TotalBugKills, "settings\nm_config.ini", "Status", "TotalBugKills"
-			IniWrite SessionBugKills, "settings\nm_config.ini", "Status", "SessionBugKills"
+			MacroIniWrite TotalBugKills, "settings\nm_config.ini", "Status", "TotalBugKills"
+			MacroIniWrite SessionBugKills, "settings\nm_config.ini", "Status", "SessionBugKills"
 		}
 	}
 }
@@ -20438,7 +20372,7 @@ nm_PathVars(){
 		{
 			DetectHiddenWindows 1
 			if WinExist("background.ahk ahk_class AutoHotkey") {
-				PostMessage 0x5554, 1, DateDiff(A_NowUTC, "19700101000000", "Seconds")
+				MacroPost 0x5554, 1, DateDiff(A_NowUTC, "19700101000000", "Seconds")
 			}
 			DetectHiddenWindows 0
 			ActivateRoblox()
@@ -20682,9 +20616,9 @@ ba_planter(){
 		;reset manual planter disable auto harvest variables to 0
 		if (PlanterMode = 2) {
 			MPlanterHold%A_Index% := 0
-			IniWrite MPlanterHold%A_Index%, "settings\nm_config.ini", "Planters", "MPlanterHold" A_Index
+			MacroIniWrite MPlanterHold%A_Index%, "settings\nm_config.ini", "Planters", "MPlanterHold" A_Index
 			MPlanterSmoking%A_Index% := 0
-			IniWrite MPlanterSmoking%A_Index%, "settings\nm_config.ini", "Planters", "MPlanterSmoking" A_Index
+			MacroIniWrite MPlanterSmoking%A_Index%, "settings\nm_config.ini", "Planters", "MPlanterSmoking" A_Index
 		}
 	}
 	;skip over planters in this critical timeframe if AFB is active.  It helps avoid the loss of 4x field boost.
@@ -20733,7 +20667,7 @@ ba_planter(){
 						if(currentField!=PlanterField%A_Index% && currentFieldNectar=PlanterNectar%A_Index%) {
 							temp1:=PlanterField%A_Index%
 							PlanterHarvestTime%A_Index% := nowUnix()-1
-							IniWrite PlanterHarvestTime%A_Index%, "settings\nm_config.ini", "Planters", "PlanterHarvestTime" A_Index
+							MacroIniWrite PlanterHarvestTime%A_Index%, "settings\nm_config.ini", "Planters", "PlanterHarvestTime" A_Index
 						}
 					}
 				}
@@ -20743,7 +20677,7 @@ ba_planter(){
 						planterNectar:=PlanterNectar%A_Index%
 						if (PlanterNectar=currentNectar) {
 							PlanterHarvestTime%A_Index% := nowUnix()-1
-							IniWrite PlanterHarvestTime%A_Index%, "settings\nm_config.ini", "Planters", "PlanterHarvestTime" A_Index
+							MacroIniWrite PlanterHarvestTime%A_Index%, "settings\nm_config.ini", "Planters", "PlanterHarvestTime" A_Index
 						}
 					}
 				}
@@ -20767,11 +20701,11 @@ ba_planter(){
 						PlanterHarvestTime%i% := 2147483647
 						PlanterEstPercent%i% := 0
 						;write values to ini
-						IniWrite "None", "settings\nm_config.ini", "Planters", "PlanterName" i
-						IniWrite "None", "settings\nm_config.ini", "Planters", "PlanterField" i
-						IniWrite "None", "settings\nm_config.ini", "Planters", "PlanterNectar" i
-						IniWrite 2147483647, "settings\nm_config.ini", "Planters", "PlanterHarvestTime" i
-						IniWrite 0, "settings\nm_config.ini", "Planters", "PlanterEstPercent" i
+						MacroIniWrite "None", "settings\nm_config.ini", "Planters", "PlanterName" i
+						MacroIniWrite "None", "settings\nm_config.ini", "Planters", "PlanterField" i
+						MacroIniWrite "None", "settings\nm_config.ini", "Planters", "PlanterNectar" i
+						MacroIniWrite 2147483647, "settings\nm_config.ini", "Planters", "PlanterHarvestTime" i
+						MacroIniWrite 0, "settings\nm_config.ini", "Planters", "PlanterEstPercent" i
 						break
 					}
 				}
@@ -20902,7 +20836,7 @@ ba_planter(){
 								atField:=0
 								LostPlanters:=""
 								Last%currentnectar%Field := nextField
-								IniWrite Last%currentnectar%Field, "settings\nm_config.ini", "Planters", "Last" currentnectar "Field"
+								MacroIniWrite Last%currentnectar%Field, "settings\nm_config.ini", "Planters", "Last" currentnectar "Field"
 
 								case 3: ;3 planters have been placed already, return
 								nm_OpenMenu()
@@ -20925,7 +20859,7 @@ ba_planter(){
 								nm_setStatus("Error", "Failed to place planter in 10 tries!`nMaxAllowedPlanters has been reduced.")
 								MaxAllowedPlanters:=max(0, MaxAllowedPlanters-1)
 								MainGui["MaxAllowedPlanters"].Value := MaxAllowedPlanters
-								IniWrite MaxAllowedPlanters, "settings\nm_config.ini", "Planters", "MaxAllowedPlanters"
+								MacroIniWrite MaxAllowedPlanters, "settings\nm_config.ini", "Planters", "MaxAllowedPlanters"
 								break
 							}
 						}
@@ -21058,7 +20992,7 @@ ba_planter(){
 							atField:=0
 							LostPlanters:=""
 							Last%currentnectar%Field := nextField
-							IniWrite Last%currentnectar%Field, "settings\nm_config.ini", "Planters", "Last" currentnectar "Field"
+							MacroIniWrite Last%currentnectar%Field, "settings\nm_config.ini", "Planters", "Last" currentnectar "Field"
 
 							case 3: ;3 planters have been placed already, return
 							nm_OpenMenu()
@@ -21081,7 +21015,7 @@ ba_planter(){
 							nm_setStatus("Error", "Failed to place planter in 10 tries!`nMaxAllowedPlanters has been reduced.")
 							MaxAllowedPlanters:=max(0, MaxAllowedPlanters-1)
 							MainGui["MaxAllowedPlanters"].Value := MaxAllowedPlanters
-							IniWrite MaxAllowedPlanters, "settings\nm_config.ini", "Planters", "MaxAllowedPlanters"
+							MacroIniWrite MaxAllowedPlanters, "settings\nm_config.ini", "Planters", "MaxAllowedPlanters"
 							break
 						}
 					}
@@ -21106,7 +21040,7 @@ ba_planter(){
 								atField:=0
 								LostPlanters:=""
 								Last%currentnectar%Field := nextField
-								IniWrite Last%currentnectar%Field, "settings\nm_config.ini", "Planters", "Last" currentnectar "Field"
+								MacroIniWrite Last%currentnectar%Field, "settings\nm_config.ini", "Planters", "Last" currentnectar "Field"
 
 								case 3: ;3 planters have been placed already, return
 								nm_OpenMenu()
@@ -21129,7 +21063,7 @@ ba_planter(){
 								nm_setStatus("Error", "Failed to place planter in 10 tries!`nMaxAllowedPlanters has been reduced.")
 								MaxAllowedPlanters:=max(0, MaxAllowedPlanters-1)
 								MainGui["MaxAllowedPlanters"].Value := MaxAllowedPlanters
-								IniWrite MaxAllowedPlanters, "settings\nm_config.ini", "Planters", "MaxAllowedPlanters"
+								MacroIniWrite MaxAllowedPlanters, "settings\nm_config.ini", "Planters", "MaxAllowedPlanters"
 								break
 							}
 						}
@@ -21227,7 +21161,7 @@ ba_planter(){
 							atField:=0
 							LostPlanters:=""
 							Last%currentnectar%Field := nextField
-							IniWrite Last%currentnectar%Field, "settings\nm_config.ini", "Planters", "Last" currentnectar "Field"
+							MacroIniWrite Last%currentnectar%Field, "settings\nm_config.ini", "Planters", "Last" currentnectar "Field"
 
 							case 3: ;3 planters have been placed already, return
 							nm_OpenMenu()
@@ -21250,7 +21184,7 @@ ba_planter(){
 							nm_setStatus("Error", "Failed to place planter in 10 tries!`nMaxAllowedPlanters has been reduced.")
 							MaxAllowedPlanters:=max(0, MaxAllowedPlanters-1)
 							MainGui["MaxAllowedPlanters"].Value := MaxAllowedPlanters
-							IniWrite MaxAllowedPlanters, "settings\nm_config.ini", "Planters", "MaxAllowedPlanters"
+							MacroIniWrite MaxAllowedPlanters, "settings\nm_config.ini", "Planters", "MaxAllowedPlanters"
 							break
 						}
 					}
@@ -21539,13 +21473,13 @@ ba_harvestPlanter(planterNum){
 			PlanterGlitterC%planterNum% := 0
 			PlanterGlitter%planterNum% := 0
 			;write values to ini
-			IniWrite "None", "settings\nm_config.ini", "Planters", "PlanterName" planterNum
-			IniWrite "None", "settings\nm_config.ini", "Planters", "PlanterField" planterNum
-			IniWrite "None", "settings\nm_config.ini", "Planters", "PlanterNectar" planterNum
-			IniWrite 2147483647, "settings\nm_config.ini", "Planters", "PlanterHarvestTime" planterNum
-			IniWrite 0, "settings\nm_config.ini", "Planters", "PlanterEstPercent" planterNum
-			IniWrite PlanterGlitter%planterNum%, "settings\nm_config.ini", "Planters", "PlanterGlitter" planterNum
-			IniWrite PlanterGlitterC%planterNum%, "settings\nm_config.ini", "Planters", "PlanterGlitterC" planterNum
+			MacroIniWrite "None", "settings\nm_config.ini", "Planters", "PlanterName" planterNum
+			MacroIniWrite "None", "settings\nm_config.ini", "Planters", "PlanterField" planterNum
+			MacroIniWrite "None", "settings\nm_config.ini", "Planters", "PlanterNectar" planterNum
+			MacroIniWrite 2147483647, "settings\nm_config.ini", "Planters", "PlanterHarvestTime" planterNum
+			MacroIniWrite 0, "settings\nm_config.ini", "Planters", "PlanterEstPercent" planterNum
+			MacroIniWrite PlanterGlitter%planterNum%, "settings\nm_config.ini", "Planters", "PlanterGlitter" planterNum
+			MacroIniWrite PlanterGlitterC%planterNum%, "settings\nm_config.ini", "Planters", "PlanterGlitterC" planterNum
 			return 1
 		}
 		else
@@ -21603,7 +21537,7 @@ ba_harvestPlanter(planterNum){
 					MouseMove windowX+350, windowY+offsetY+100
 					Gdip_DisposeImage(pBMScreen)
 					If PlanterHarvestNow%planterNum%
-						IniWrite 0, "settings\nm_config.ini", "Planters", "PlanterHarvestNow" planterNum
+						MacroIniWrite 0, "settings\nm_config.ini", "Planters", "PlanterHarvestNow" planterNum
 					break
 				}
 				Gdip_DisposeImage(pBMScreen)
@@ -21621,18 +21555,18 @@ ba_harvestPlanter(planterNum){
 		PlanterGlitterC%planterNum% := 0
 		PlanterGlitter%planterNum% := 0
 		;write values to ini
-		IniWrite "None", "settings\nm_config.ini", "Planters", "PlanterName" planterNum
-		IniWrite "None", "settings\nm_config.ini", "Planters", "PlanterField" planterNum
-		IniWrite "None", "settings\nm_config.ini", "Planters", "PlanterNectar" planterNum
-		IniWrite 2147483647, "settings\nm_config.ini", "Planters", "PlanterHarvestTime" planterNum
-		IniWrite 0, "settings\nm_config.ini", "Planters", "PlanterEstPercent" planterNum
-		IniWrite PlanterGlitter%planterNum%, "settings\nm_config.ini", "Planters", "PlanterGlitter" planterNum
-		IniWrite PlanterGlitterC%planterNum%, "settings\nm_config.ini", "Planters", "PlanterGlitterC" planterNum
+		MacroIniWrite "None", "settings\nm_config.ini", "Planters", "PlanterName" planterNum
+		MacroIniWrite "None", "settings\nm_config.ini", "Planters", "PlanterField" planterNum
+		MacroIniWrite "None", "settings\nm_config.ini", "Planters", "PlanterNectar" planterNum
+		MacroIniWrite 2147483647, "settings\nm_config.ini", "Planters", "PlanterHarvestTime" planterNum
+		MacroIniWrite 0, "settings\nm_config.ini", "Planters", "PlanterEstPercent" planterNum
+		MacroIniWrite PlanterGlitter%planterNum%, "settings\nm_config.ini", "Planters", "PlanterGlitter" planterNum
+		MacroIniWrite PlanterGlitterC%planterNum%, "settings\nm_config.ini", "Planters", "PlanterGlitterC" planterNum
 		TotalPlantersCollected:=TotalPlantersCollected+1
 		SessionPlantersCollected:=SessionPlantersCollected+1
 		PostSubmacroMessage("StatMonitor", 0x5555, 4, 1)
-		IniWrite TotalPlantersCollected, "settings\nm_config.ini", "Status", "TotalPlantersCollected"
-		IniWrite SessionPlantersCollected, "settings\nm_config.ini", "Status", "SessionPlantersCollected"
+		MacroIniWrite TotalPlantersCollected, "settings\nm_config.ini", "Status", "TotalPlantersCollected"
+		MacroIniWrite SessionPlantersCollected, "settings\nm_config.ini", "Status", "SessionPlantersCollected"
 		;gather loot
 		if (GatherPlanterLoot = 1)
 		{
@@ -21744,20 +21678,20 @@ ba_SavePlacedPlanter(fieldName, planter, planterNum, nectar){
 	PlanterEstPercent%planterNum%:=round((floor(planterHarvestInterval)*planter[2])/864, 1)
 	PlanterEstPercentN:=PlanterEstPercent%planterNum%
 	;save changes
-	IniWrite PlanterNameN, "settings\nm_config.ini", "Planters", "PlanterName" planterNum
-	IniWrite PlanterFieldN, "settings\nm_config.ini", "Planters", "PlanterField" planterNum
-	IniWrite PlanterNectarN, "settings\nm_config.ini", "Planters", "PlanterNectar" planterNum
+	MacroIniWrite PlanterNameN, "settings\nm_config.ini", "Planters", "PlanterName" planterNum
+	MacroIniWrite PlanterFieldN, "settings\nm_config.ini", "Planters", "PlanterField" planterNum
+	MacroIniWrite PlanterNectarN, "settings\nm_config.ini", "Planters", "PlanterNectar" planterNum
 
 	;make all harvest times equal
 	Loop 3 {
 		if(not HarvestFullGrown && PlanterHarvestTime%A_Index% > PlanterHarvestTimeN && PlanterHarvestTime%A_Index% < PlanterHarvestTimeN + 600)
-			IniWrite PlanterHarvestTimeN, "settings\nm_config.ini", "Planters", "PlanterHarvestTime" A_Index
+			MacroIniWrite PlanterHarvestTimeN, "settings\nm_config.ini", "Planters", "PlanterHarvestTime" A_Index
 		else if(A_Index=planterNum)
-			IniWrite PlanterHarvestTimeN, "settings\nm_config.ini", "Planters", "PlanterHarvestTime" planterNum
+			MacroIniWrite PlanterHarvestTimeN, "settings\nm_config.ini", "Planters", "PlanterHarvestTime" planterNum
 	}
 
-	IniWrite PlanterEstPercentN, "settings\nm_config.ini", "Planters", "PlanterEstPercent" planterNum
-	IniWrite fieldname, "settings\nm_config.ini", "Planters", "Last" nectar "Field"
+	MacroIniWrite PlanterEstPercentN, "settings\nm_config.ini", "Planters", "PlanterEstPercent" planterNum
+	MacroIniWrite fieldname, "settings\nm_config.ini", "Planters", "Last" nectar "Field"
 }
 
 mp_Planter() { ;//todo: merge these manual planter functions as much as possible with Planters+ functions, lots of code duplication here!
@@ -21781,14 +21715,14 @@ mp_Planter() { ;//todo: merge these manual planter functions as much as possible
 			; reset Release variable to 0 if planter slot empty
 			If (PlanterField%A_Index% = "None") {
 				PlanterHarvestNow%A_Index% := 0
-				IniWrite PlanterHarvestNow%A_Index%, "settings\nm_config.ini", "Planters", "PlanterHarvestNow" A_Index
+				MacroIniWrite PlanterHarvestNow%A_Index%, "settings\nm_config.ini", "Planters", "PlanterHarvestNow" A_Index
 			}
 			; reset Hold and Smoking variables to 0 if planter slot empty, disable auto harvest no longer selected, or user has set to Harvest Now with remote control
 			If ((!MPuffModeA) || (!MPuffMode%A_Index%) || (PlanterField%A_Index% = "None")  || (PlanterHarvestNow%A_Index%)) {
 				MPlanterHold%A_Index% := 0
-				IniWrite MPlanterHold%A_Index%, "settings\nm_config.ini", "Planters", "MPlanterHold" A_Index
+				MacroIniWrite MPlanterHold%A_Index%, "settings\nm_config.ini", "Planters", "MPlanterHold" A_Index
 				MPlanterSmoking%A_Index% := 0
-				IniWrite MPlanterSmoking%A_Index%, "settings\nm_config.ini", "Planters", "MPlanterSmoking" A_Index
+				MacroIniWrite MPlanterSmoking%A_Index%, "settings\nm_config.ini", "Planters", "MPlanterSmoking" A_Index
 			}
 			If (PlanterHarvestTime%A_Index% > 2147483646 ) {
 				mp_PlantPlanter(A_Index)
@@ -21841,7 +21775,7 @@ nm_planterSS(){
 			Sleep 2000
 
 			PlanterSS%A_Index%:=0
-			IniWrite 0, "settings\nm_config.ini", "Planters", "PlanterSS" A_Index
+			MacroIniWrite 0, "settings\nm_config.ini", "Planters", "PlanterSS" A_Index
 		}
 	}
 }
@@ -22019,13 +21953,13 @@ mp_PlantPlanter(PlanterIndex) {
 				PlanterHarvestTime%PlanterIndex% := PlanterHarvestTime%A_Index%
 	}
 
-	IniWrite PlanterName%PlanterIndex%, "settings\nm_config.ini", "Planters", "PlanterName" PlanterIndex
-	IniWrite PlanterField%PlanterIndex%, "settings\nm_config.ini", "Planters", "PlanterField" PlanterIndex
-	IniWrite PlanterNectar%PlanterIndex%, "settings\nm_config.ini", "Planters", "PlanterNectar" PlanterIndex
-	IniWrite PlanterGlitter%PlanterIndex%, "settings\nm_config.ini", "Planters", "PlanterGlitter" PlanterIndex
-	IniWrite PlanterGlitterC%PlanterIndex%, "settings\nm_config.ini", "Planters", "PlanterGlitterC" PlanterIndex
-	IniWrite PlanterHarvestFull%PlanterIndex%, "settings\nm_config.ini", "Planters", "PlanterHarvestFull" PlanterIndex
-	IniWrite PlanterHarvestTime%PlanterIndex%, "settings\nm_config.ini", "Planters", "PlanterHarvestTime" PlanterIndex
+	MacroIniWrite PlanterName%PlanterIndex%, "settings\nm_config.ini", "Planters", "PlanterName" PlanterIndex
+	MacroIniWrite PlanterField%PlanterIndex%, "settings\nm_config.ini", "Planters", "PlanterField" PlanterIndex
+	MacroIniWrite PlanterNectar%PlanterIndex%, "settings\nm_config.ini", "Planters", "PlanterNectar" PlanterIndex
+	MacroIniWrite PlanterGlitter%PlanterIndex%, "settings\nm_config.ini", "Planters", "PlanterGlitter" PlanterIndex
+	MacroIniWrite PlanterGlitterC%PlanterIndex%, "settings\nm_config.ini", "Planters", "PlanterGlitterC" PlanterIndex
+	MacroIniWrite PlanterHarvestFull%PlanterIndex%, "settings\nm_config.ini", "Planters", "PlanterHarvestFull" PlanterIndex
+	MacroIniWrite PlanterHarvestTime%PlanterIndex%, "settings\nm_config.ini", "Planters", "PlanterHarvestTime" PlanterIndex
 
 	If (nowUnix() - LastGlitter >= 900 && PlanterGlitterC%PlanterIndex% && !PlanterGlitter%PlanterIndex%)
 		mp_UseGlitter(PlanterIndex, 1)
@@ -22106,11 +22040,11 @@ mp_UseGlitter(PlanterIndex, atField:=0) {
 
 	nm_setStatus("Boosted", "Glitter: " PlanterName%PlanterIndex%)
 	LastGlitter:=nowUnix()
-	IniWrite LastGlitter, "settings\nm_config.ini", "Boost", "LastGlitter"
+	MacroIniWrite LastGlitter, "settings\nm_config.ini", "Boost", "LastGlitter"
 	PlanterGlitter%PlanterIndex% := LastGlitter
 	PlanterHarvestTime%PlanterIndex% := nowUnix() + Integer((PlanterHarvestTime%PlanterIndex% - nowUnix()) * 0.75)
-	IniWrite PlanterGlitter%PlanterIndex%, "settings\nm_config.ini", "Planters", "PlanterGlitter" PlanterIndex
-	IniWrite PlanterHarvestTime%PlanterIndex%, "settings\nm_config.ini", "Planters", "PlanterHarvestTime" PlanterIndex
+	MacroIniWrite PlanterGlitter%PlanterIndex%, "settings\nm_config.ini", "Planters", "PlanterGlitter" PlanterIndex
+	MacroIniWrite PlanterHarvestTime%PlanterIndex%, "settings\nm_config.ini", "Planters", "PlanterHarvestTime" PlanterIndex
 }
 
 mp_HarvestPlanter(PlanterIndex) {
@@ -22148,9 +22082,9 @@ mp_HarvestPlanter(PlanterIndex) {
 
 			;reset disable auto harvest values if phantom planter
 			PlanterHarvestNow%PlanterIndex% := 0
-			IniWrite PlanterHarvestNow%PlanterIndex%, "settings\nm_config.ini", "Planters", "PlanterHarvestNow" PlanterIndex
+			MacroIniWrite PlanterHarvestNow%PlanterIndex%, "settings\nm_config.ini", "Planters", "PlanterHarvestNow" PlanterIndex
 			MPlanterSmoking%PlanterIndex% := 0
-			IniWrite MPlanterSmoking%PlanterIndex%, "settings\nm_config.ini", "Planters", "MPlanterSmoking" PlanterIndex
+			MacroIniWrite MPlanterSmoking%PlanterIndex%, "settings\nm_config.ini", "Planters", "MPlanterSmoking" PlanterIndex
 
 			;reset values
 			CycleIndex := PlanterManualCycle%PlanterIndex%
@@ -22167,13 +22101,13 @@ mp_HarvestPlanter(PlanterIndex) {
 			PlanterHarvestFull%PlanterIndex% := ""
 			PlanterHarvestTime%PlanterIndex% := 2147483647
 
-			IniWrite PlanterName%PlanterIndex%, "settings\nm_config.ini", "Planters", "PlanterName" PlanterIndex
-			IniWrite PlanterField%PlanterIndex%, "settings\nm_config.ini", "Planters", "PlanterField" PlanterIndex
-			IniWrite PlanterNectar%PlanterIndex%, "settings\nm_config.ini", "Planters", "PlanterNectar" PlanterIndex
-			IniWrite PlanterGlitter%PlanterIndex%, "settings\nm_config.ini", "Planters", "PlanterGlitter" PlanterIndex
-			IniWrite PlanterGlitterC%PlanterIndex%, "settings\nm_config.ini", "Planters", "PlanterGlitterC" PlanterIndex
-			IniWrite PlanterHarvestFull%PlanterIndex%, "settings\nm_config.ini", "Planters", "PlanterHarvestFull" PlanterIndex
-			IniWrite PlanterHarvestTime%PlanterIndex%, "settings\nm_config.ini", "Planters", "PlanterHarvestTime" PlanterIndex
+			MacroIniWrite PlanterName%PlanterIndex%, "settings\nm_config.ini", "Planters", "PlanterName" PlanterIndex
+			MacroIniWrite PlanterField%PlanterIndex%, "settings\nm_config.ini", "Planters", "PlanterField" PlanterIndex
+			MacroIniWrite PlanterNectar%PlanterIndex%, "settings\nm_config.ini", "Planters", "PlanterNectar" PlanterIndex
+			MacroIniWrite PlanterGlitter%PlanterIndex%, "settings\nm_config.ini", "Planters", "PlanterGlitter" PlanterIndex
+			MacroIniWrite PlanterGlitterC%PlanterIndex%, "settings\nm_config.ini", "Planters", "PlanterGlitterC" PlanterIndex
+			MacroIniWrite PlanterHarvestFull%PlanterIndex%, "settings\nm_config.ini", "Planters", "PlanterHarvestFull" PlanterIndex
+			MacroIniWrite PlanterHarvestTime%PlanterIndex%, "settings\nm_config.ini", "Planters", "PlanterHarvestTime" PlanterIndex
 		}
 
 		return 1
@@ -22187,7 +22121,7 @@ mp_HarvestPlanter(PlanterIndex) {
 			nm_setStatus("Holding", (MPlanterName . " (" . MFieldName . ")"))
 			Sleep 2000
 			MPlanterHold%PlanterIndex% := 1
-			IniWrite MPlanterHold%PlanterIndex%, "settings\nm_config.ini", "Planters", "MPlanterHold" PlanterIndex
+			MacroIniWrite MPlanterHold%PlanterIndex%, "settings\nm_config.ini", "Planters", "MPlanterHold" PlanterIndex
 		}
 		return 1
 	}
@@ -22226,7 +22160,7 @@ mp_HarvestPlanter(PlanterIndex) {
 					sleep 100
 					MouseMove windowX+350, windowY+offsetY+100
 					If PlanterHarvestNow%PlanterIndex%
-						IniWrite 0, "settings\nm_config.ini", "Planters", "PlanterHarvestNow" PlanterIndex
+						MacroIniWrite 0, "settings\nm_config.ini", "Planters", "PlanterHarvestNow" PlanterIndex
 					Gdip_DisposeImage(pBMScreen)
 					nm_PlanterTimeUpdate(MFieldName)
 					return 2
@@ -22253,9 +22187,9 @@ mp_HarvestPlanter(PlanterIndex) {
 		}
 
 		PlanterHarvestNow%PlanterIndex% := 0
-		IniWrite PlanterHarvestNow%PlanterIndex%, "settings\nm_config.ini", "Planters", "PlanterHarvestNow" PlanterIndex
+		MacroIniWrite PlanterHarvestNow%PlanterIndex%, "settings\nm_config.ini", "Planters", "PlanterHarvestNow" PlanterIndex
 		MPlanterSmoking%PlanterIndex% := 0
-		IniWrite MPlanterSmoking%PlanterIndex%, "settings\nm_config.ini", "Planters", "MPlanterSmoking" PlanterIndex
+		MacroIniWrite MPlanterSmoking%PlanterIndex%, "settings\nm_config.ini", "Planters", "MPlanterSmoking" PlanterIndex
 
 		;reset values
 		CycleIndex := PlanterManualCycle%PlanterIndex%
@@ -22272,19 +22206,19 @@ mp_HarvestPlanter(PlanterIndex) {
 		PlanterHarvestFull%PlanterIndex% := ""
 		PlanterHarvestTime%PlanterIndex% := 2147483647
 
-		IniWrite PlanterName%PlanterIndex%, "settings\nm_config.ini", "Planters", "PlanterName" PlanterIndex
-		IniWrite PlanterField%PlanterIndex%, "settings\nm_config.ini", "Planters", "PlanterField" PlanterIndex
-		IniWrite PlanterNectar%PlanterIndex%, "settings\nm_config.ini", "Planters", "PlanterNectar" PlanterIndex
-		IniWrite PlanterGlitter%PlanterIndex%, "settings\nm_config.ini", "Planters", "PlanterGlitter" PlanterIndex
-		IniWrite PlanterGlitterC%PlanterIndex%, "settings\nm_config.ini", "Planters", "PlanterGlitterC" PlanterIndex
-		IniWrite PlanterHarvestFull%PlanterIndex%, "settings\nm_config.ini", "Planters", "PlanterHarvestFull" PlanterIndex
-		IniWrite PlanterHarvestTime%PlanterIndex%, "settings\nm_config.ini", "Planters", "PlanterHarvestTime" PlanterIndex
+		MacroIniWrite PlanterName%PlanterIndex%, "settings\nm_config.ini", "Planters", "PlanterName" PlanterIndex
+		MacroIniWrite PlanterField%PlanterIndex%, "settings\nm_config.ini", "Planters", "PlanterField" PlanterIndex
+		MacroIniWrite PlanterNectar%PlanterIndex%, "settings\nm_config.ini", "Planters", "PlanterNectar" PlanterIndex
+		MacroIniWrite PlanterGlitter%PlanterIndex%, "settings\nm_config.ini", "Planters", "PlanterGlitter" PlanterIndex
+		MacroIniWrite PlanterGlitterC%PlanterIndex%, "settings\nm_config.ini", "Planters", "PlanterGlitterC" PlanterIndex
+		MacroIniWrite PlanterHarvestFull%PlanterIndex%, "settings\nm_config.ini", "Planters", "PlanterHarvestFull" PlanterIndex
+		MacroIniWrite PlanterHarvestTime%PlanterIndex%, "settings\nm_config.ini", "Planters", "PlanterHarvestTime" PlanterIndex
 
 		TotalPlantersCollected:=TotalPlantersCollected+1
 		SessionPlantersCollected:=SessionPlantersCollected+1
 		PostSubmacroMessage("StatMonitor", 0x5555, 4, 1)
-		IniWrite TotalPlantersCollected, "settings\nm_config.ini", "Status", "TotalPlantersCollected"
-		IniWrite SessionPlantersCollected, "settings\nm_config.ini", "Status", "SessionPlantersCollected"
+		MacroIniWrite TotalPlantersCollected, "settings\nm_config.ini", "Status", "TotalPlantersCollected"
+		MacroIniWrite SessionPlantersCollected, "settings\nm_config.ini", "Status", "SessionPlantersCollected"
 		;gather loot
 		if (MGatherPlanterLoot = 1)
 			{
@@ -22320,7 +22254,7 @@ getout(*){
 	nm_saveGUIPos()
 	nm_endWalk()
 	DetectHiddenWindows 1
-	try IniWrite !!WinExist("PlanterTimers.ahk ahk_class AutoHotkey"), "settings\nm_config.ini", "Planters", "TimersOpen"
+	try MacroIniWrite !!WinExist("PlanterTimers.ahk ahk_class AutoHotkey"), "settings\nm_config.ini", "Planters", "TimersOpen"
 	CloseScripts()
 	try Gdip_Shutdown(pToken)
 	DllCall(A_WorkingDir "\nm_image_assets\Styles\USkin.dll\USkinExit")
@@ -22447,7 +22381,7 @@ start(*){
 					Please note that Field Drift Compensation requires you to own the Supreme saturator, as it searches for the blue pixel."
 					), "Field Drift Compensation", 0x1040 " T30"
 					if (MsgBox("Would you like to disable this warning for the future?", "Field Drift Compensation", 0x1124 " T30") = "Yes")
-						IniWrite (FDCWarn := 0), "settings\nm_config.ini", "Settings", "FDCWarn"
+						MacroIniWrite (FDCWarn := 0), "settings\nm_config.ini", "Settings", "FDCWarn"
 				} else
 					nm_setStatus("Warning","`nField Drift Compensation is enabled for gathering " formattedfields " without supreme saturator. This means that you may run out of the fields easily in these fields.")
 			}
@@ -22527,11 +22461,11 @@ start(*){
 	DetectHiddenWindows 1
 	MacroState:=2
 	if WinExist("Status.ahk ahk_class AutoHotkey")
-		try PostMessage 0x5552, 23, MacroState
+		try MacroPost 0x5552, 23, MacroState
 	if WinExist("Heartbeat.ahk ahk_class AutoHotkey")
-		try PostMessage 0x5552, 23, MacroState
+		try MacroPost 0x5552, 23, MacroState
 	if WinExist("background.ahk ahk_class AutoHotkey")
-		try PostMessage 0x5552, 23, MacroState
+		try MacroPost 0x5552, 23, MacroState
 	DetectHiddenWindows 0
 	;set stats
 	MacroStartTime:=nowUnix()
@@ -22662,12 +22596,9 @@ stop(*){
 		TotalConvertTime:=TotalConvertTime+(nowUnix()-ConvertStartTime)
 		SessionConvertTime:=SessionConvertTime+(nowUnix()-ConvertStartTime)
 	}
-	IniWrite TotalRuntime, "settings\nm_config.ini", "Status", "TotalRuntime"
-	IniWrite SessionRuntime, "settings\nm_config.ini", "Status", "SessionRuntime"
-	IniWrite TotalGatherTime, "settings\nm_config.ini", "Status", "TotalGatherTime"
-	IniWrite SessionGatherTime, "settings\nm_config.ini", "Status", "SessionGatherTime"
-	IniWrite TotalConvertTime, "settings\nm_config.ini", "Status", "TotalConvertTime"
-	IniWrite SessionConvertTime, "settings\nm_config.ini", "Status", "SessionConvertTime"
+	MacroIniUpdate("settings\nm_config.ini", "Status", Map("TotalRuntime", TotalRuntime, "SessionRuntime", SessionRuntime,
+		"TotalGatherTime", TotalGatherTime, "SessionGatherTime", SessionGatherTime,
+		"TotalConvertTime", TotalConvertTime, "SessionConvertTime", SessionConvertTime))
 	nm_setStatus("End", "Macro")
 	DetectHiddenWindows 1
 	MacroState:=0
@@ -22700,11 +22631,11 @@ nm_Pause(*){
 		}
 		MacroState:=2
 		if WinExist("Status.ahk ahk_class AutoHotkey")
-			try PostMessage 0x5552, 23, MacroState
+			try MacroPost 0x5552, 23, MacroState
 		if WinExist("Heartbeat.ahk ahk_class AutoHotkey")
-			try PostMessage 0x5552, 23, MacroState
+			try MacroPost 0x5552, 23, MacroState
 		if WinExist("background.ahk ahk_class AutoHotkey")
-			try PostMessage 0x5552, 23, MacroState
+			try MacroPost 0x5552, 23, MacroState
 		youDied:=0
 		;manage runtimes
 		MacroStartTime:=nowUnix()
@@ -22725,11 +22656,11 @@ nm_Pause(*){
 		}
 		MacroState:=1
 		if WinExist("Status.ahk ahk_class AutoHotkey")
-			try PostMessage 0x5552, 23, MacroState
+			try MacroPost 0x5552, 23, MacroState
 		if WinExist("Heartbeat.ahk ahk_class AutoHotkey")
-			try PostMessage 0x5552, 23, MacroState
+			try MacroPost 0x5552, 23, MacroState
 		if WinExist("background.ahk ahk_class AutoHotkey")
-			try PostMessage 0x5552, 23, MacroState
+			try MacroPost 0x5552, 23, MacroState
 		PauseState:=state
 		PauseObjective:=objective
 		;manage runtimes
@@ -22740,7 +22671,7 @@ nm_Pause(*){
 			TotalGatherTime:=TotalGatherTime+(nowUnix()-GatherStartTime)
 			SessionGatherTime:=SessionGatherTime+(nowUnix()-GatherStartTime)
 		}
-		IniWrite TotalRuntime, "settings\nm_config.ini", "Status", "TotalRuntime"
+		MacroIniWrite TotalRuntime, "settings\nm_config.ini", "Status", "TotalRuntime"
 		DetectHiddenWindows 0
 		nm_setStatus("Paused", "Press " PauseHotkey " to Continue")
 		nm_LockTabs(0)
@@ -22768,11 +22699,9 @@ autoclicker(*){
 ;TIMERS
 timers(*) => ba_showPlanterTimers()
 
-nm_WM_COPYDATA(wParam, lParam, *){
+nm_WM_COPYDATA(wParam, StringText, *){
 	Critical
 	global LastGuid, PMondoGuid, MondoAction, MondoBuffCheck, currentWalk, FwdKey, BackKey, LeftKey, RightKey, SC_Space
-	StringAddress := NumGet(lParam + 2*A_PtrSize, "Ptr")  ; Retrieves the CopyDataStruct's lpData member.
-	StringText := StrGet(StringAddress)  ; Copy the string out of the structure.
 	if(wParam=1){ ;guiding star detected
 		nm_setStatus("Detected", "Guiding Star in " . StringText)
 		;pause
@@ -22799,7 +22728,7 @@ nm_WM_COPYDATA(wParam, lParam, *){
 		sleep 250
 		;set LastGuid
 		LastGuid:=nowUnix()
-		IniWrite LastGuid, "settings\nm_config.ini", "Boost", "LastGuid"
+		MacroIniWrite LastGuid, "settings\nm_config.ini", "Boost", "LastGuid"
 		if(PMondoGuid && MondoBuffCheck && MondoAction="Guid") {
 			nm_mondo()
 			DetectHiddenWindows 0
@@ -22862,6 +22791,8 @@ nm_backgroundEvent(wParam, lParam, *){
 	Critical
 	global youDied, BackpackPercent, BackpackPercentFiltered, FieldGuidDetected, HasPopStar, PopStarActive, CheckNight
 	static arr:=["youDied", 0, 0, "BackpackPercent", "BackpackPercentFiltered", "FieldGuidDetected", "HasPopStar", "PopStarActive"]
+	if !arr.Has(wParam) || !arr[wParam]
+		return 0
 	var := arr[wParam], %var% := lParam
 	return 0
 }
@@ -22873,8 +22804,10 @@ nm_setGlobalStr(wParam, lParam, *)
 	#Include "%A_ScriptDir%\..\lib\enum\EnumStr.ahk"
 	static sections := ["Boost","Collect","Gather","Planters","Quests","Settings","Status","Blender","Shrine"]
 
+	if !arr.Has(wParam) || !sections.Has(lParam)
+		return 0
 	local var := arr[wParam], section := sections[lParam]
-	try %var% := IniRead("settings\nm_config.ini", section, var)
+	try %var% := MacroIniRead("settings\nm_config.ini", section, var)
 	nm_UpdateGUIVar(var)
 	return 0
 }

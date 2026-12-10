@@ -1,4 +1,4 @@
-/********************************************
+﻿/********************************************
 * @Author SP
 * @Description Class to interact with Discord
 *********************************************/
@@ -31,61 +31,6 @@ class discord
 			postdata := payload_json, contentType := "application/json"
 
 		return this.SendMessageAPI(postdata, contentType, channel)
-	}
-
-	static SendFile(filepath, replyID:=0)
-	{
-		static MimeTypes := Map("PNG", "image/png"
-			, "JPEG", "image/jpeg"
-			, "JPG", "image/jpeg"
-			, "BMP", "image/bmp"
-			, "GIF", "image/gif"
-			, "WEBP", "image/webp"
-			, "TXT", "text/plain"
-			, "INI", "text/plain")
-
-		if (attr := FileExist(filepath))
-		{
-			SplitPath filepath := RTrim(filepath, "\/"), &file:=""
-			if (file && InStr(attr, "D"))
-			{
-				; attempt to zip folder to temp
-				try
-				{
-					RunWait 'powershell.exe -WindowStyle Hidden -Command Compress-Archive -Path "' filepath '\*" -DestinationPath "$env:TEMP\' file '.zip" -CompressionLevel Fastest -Force', , "Hide"
-					if !FileExist(filepath := A_Temp "\" file ".zip")
-						throw
-				}
-				catch
-				{
-					this.SendEmbed('The folder ``' StrReplace(StrReplace(filepath, "\", "\\"), '"', '\"') '`` could not be zipped!`nThis function is only supported on Windows 10 or higher.', 16711731, , , , replyID)
-					return -3
-				}
-			}
-			size := FileGetSize(filepath)
-			if (size > 10485760)
-			{
-				this.SendEmbed('``' StrReplace(StrReplace(filepath, "\", "\\"), '"', '\"') '`` is above the Discord file size limit of 10MiB!', 16711731, , , , replyID)
-				return -1
-			}
-		}
-		else
-		{
-			this.SendEmbed('``' StrReplace(StrReplace(filepath, "\", "\\"), '"', '\"') '`` does not exist or could not be read!', 16711731, , , , replyID)
-			return -2
-		}
-
-		SplitPath filepath, &file, , &ext
-		ext := StrUpper(ext)
-		params := []
-		(replyID > 0) && params.Push(Map("name","payload_json","content-type","application/json","content",'{"allowed_mentions": {"parse": []}, "message_reference": {"message_id": "' replyID '", "fail_if_not_exists": false}}'))
-		params.Push(Map("name","files[0]","filename",file,"content-type",MimeTypes.Has(ext) ? MimeTypes[ext] : "application/octet-stream","file",filepath))
-		this.CreateFormData(&postdata, &contentType, params)
-		this.SendMessageAPI(postdata, contentType)
-
-		; delete any temp file created
-		if (SubStr(filepath, 1, StrLen(A_Temp)) = A_Temp)
-			try FileDelete filepath
 	}
 
 	static SendImage(pBitmap, imgname:="image.png", replyID:=0)
@@ -177,52 +122,56 @@ class discord
 	}
 
 
-	static GetRecentMessages(channel)
-	{
-		global discordMode
-		static lastmsg := Map()
-
-		if (discordMode = 0)
-			return -1
-
-		try
-			(messages := JSON.parse(this.GetMessageAPI(lastmsg.Has(channel) ? ("?after=" lastmsg[channel]) : "?limit=1", channel))).Length
-		catch
+	static GetRecentMessages(channel) {
+		global bottoken, discordMode
+		static newest := Map(), pending := 0, started := 0, activeChannel := ""
+		if discordMode = 0 || !bottoken || !RegExMatch(channel, "^[0-9]{16,22}$") {
+			if pending
+				try pending.Abort()
+			pending := 0
 			return []
-
-		if (messages.Has(1))
-			lastmsg[channel] := messages[1]["id"]
-
-		return messages
-	}
-
-	static GetMessageAPI(params:="", channel:="")
-	{
-		global bottoken, discordMode, MainChannelCheck, MainChannelID
-
-		if (discordMode = 0)
-			return -1
-
-		if !channel
-		{
-			if (MainChannelCheck = 1)
-				channel := MainChannelID
-			else
-				return -2
+		}
+		if pending && activeChannel != channel {
+			try pending.Abort()
+			pending := 0
+		}
+		if pending {
+			status := 0
+			try status := pending.Status
+			if !status {
+				if A_TickCount-started >= 8000 {
+					try pending.Abort()
+					pending := 0
+				}
+				return []
+			}
+			messages := []
+			try {
+				if status = 200
+					messages := JSON.parse(pending.ResponseText)
+			}
+			pending := 0
+			if !(messages is Array)
+				return []
+			if messages.Length
+				newest[channel] := messages[1]["id"]
+			return messages
 		}
 
-		try
-		{
-			wr := ComObject("WinHttp.WinHttpRequest.5.1")
-			wr.Option[9] := 2720
-			wr.Open("GET", this.BaseURL "/channels/" channel "/messages" params, 1)
-			wr.SetRequestHeader("User-Agent", "DiscordBot (AHK, " A_AhkVersion ")")
-			wr.SetRequestHeader("Authorization", "Bot " bottoken)
-			wr.SetRequestHeader("Content-Type", "application/json")
-			wr.Send()
-			wr.WaitForResponse()
-			return wr.ResponseText
+		try {
+			pending := ComObject("WinHttp.WinHttpRequest.5.1")
+			pending.Option[9] := 2720
+			suffix := newest.Has(channel) ? "?after=" newest[channel] : "?limit=1"
+			pending.Open("GET", this.BaseURL "channels/" channel "/messages" suffix, true)
+			pending.SetRequestHeader("User-Agent", "DiscordBot (AHK, " A_AhkVersion ")")
+			pending.SetRequestHeader("Authorization", "Bot " bottoken)
+			pending.SetTimeouts(1500, 1500, 1500, 2500)
+			activeChannel := channel, started := A_TickCount
+			pending.Send()
+		} catch {
+			pending := 0
 		}
+		return []
 	}
 
 	static EditMessageAPI(id, postdata, contentType:="application/json", channel:="")
