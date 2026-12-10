@@ -1,5 +1,6 @@
 #Include "FieldCoverage.ahk"
 #Include "GroundProjection.ahk"
+#Include "HuntTelemetry.ahk"
 
 TokenGatherCycle(mode := "Token") {
 	global FieldName, FieldSprinklerLoc, FieldRotateDirection, FieldPatternShift, TokenCorrectionEnabled
@@ -13,7 +14,10 @@ TokenGatherCycle(mode := "Token") {
 	static recentAttempts := [], blockedSince := 0, returnRequested := false, returnAttempt := 0, retryAt := 0
 	static coverage := 0, tracks := [], sightings := 0, nextVerify := 0
 	static profile := 0, profileField := ""
+	static telemetry := 0
 	wholeField := mode != "Token"
+	if mode = "Hunt" && !telemetry
+		telemetry := HuntTelemetry(TokenRoot(),FieldName)
 	if returnRequested {
 		Sleep 350
 		return
@@ -87,6 +91,8 @@ TokenGatherCycle(mode := "Token") {
 				if recovery {
 					measured := recovery.position, shift := recovery.shift
 					recovered := recovery.sample = latestGroundView ? "the latest verified view" : "an earlier view"
+					if telemetry
+						telemetry.recovered++
 					anchor := recovery.sample.anchor, anchorOrigin := recovery.sample.origin, anchorVariance := recovery.sample.variance
 				}
 			}
@@ -135,6 +141,8 @@ TokenGatherCycle(mode := "Token") {
 		TokenGatherTrace("Using movement speed and key directions while the field view is unavailable"
 			(referenceFailure != "" ? " (" referenceFailure ")." : "."), "estimate")
 	if movementUncertain || (wholeField && !anchor) || margin >= (wholeField ? 0.82 : radius*0.75) || !TokenInsideField(position[1], position[2], profile) {
+		if telemetry
+			telemetry.Update("waiting",position)
 		if !blockedSince
 			blockedSince := A_TickCount
 		TokenGatherTrace("Position uncertain; movement is on hold.", "uncertain")
@@ -142,6 +150,8 @@ TokenGatherCycle(mode := "Token") {
 			owner := IsSet(TokenOwnerHwnd) ? TokenOwnerHwnd : 0
 			returnRequested := TokenRequestReturn(owner)
 			if returnRequested {
+				if telemetry
+					telemetry.Update("returning",position,0,true)
 				TokenGatherNote("Normal field return acknowledged.")
 			} else {
 				returnAttempt++
@@ -205,6 +215,8 @@ TokenGatherCycle(mode := "Token") {
 					}
 				} finally Gdip_DisposeImage(frame.bitmap)
 			}
+			if telemetry
+				telemetry.Scan(scanCount,verifiedCount)
 			action := "target"
 			if !target {
 				reason := verifiedCount ? TokenDecisionSummary(decision) : scanCount ? "outline not verified" : "no token outline"
@@ -229,8 +241,10 @@ TokenGatherCycle(mode := "Token") {
 				TokenGatherTrace("Sweeping " Round(Abs(target[1][2]),2) " tiles" (wholeField ? " inside the marked field." : " inside the " radius "-tile radius."), "sweep")
 			}
 		}
-		if action = "target" && decision && decision.target && decision.target.spatial {
-			point := decision.target.token.location3d
+		point := action = "target" && decision && decision.target && decision.target.spatial ? decision.target.token.location3d : 0
+		if telemetry
+			telemetry.Update(poseTrusted ? "visual" : "estimated",position,point)
+		if point {
 			TokenGatherTrace("Routing to token pose (tiles): x=" Round(point.x,2) ", y=" Round(point.y,2) ", z=" Round(point.z,2)
 				", baseline=" Round(point.baseline,2) ", ray mismatch=" Round(point.error,2) ".", "token-depth", 1250)
 		}
@@ -249,6 +263,8 @@ TokenGatherCycle(mode := "Token") {
 			}
 			moved := true
 			movementEnded := A_TickCount
+			if telemetry
+				telemetry.moves++, telemetry.pursuitMoves++
 			TokenGatherTrace("Following a verified token diagonally; scanning again from the new position.", "target-moved", 750)
 			if !motionVerified || TokenRememberApproach(decision.target, position, recentAttempts)
 				|| (profile.camera && Abs(diagonal[1])*Sqrt(2) >= 1.10) {
@@ -289,6 +305,11 @@ TokenGatherCycle(mode := "Token") {
 			}
 			moved := true
 			movementEnded := A_TickCount
+			if telemetry {
+				telemetry.moves++
+				if action = "target"
+					telemetry.pursuitMoves++
+			}
 			if action = "target" && leg = 1
 				TokenGatherTrace("Following token from current position (started after " inputDelay
 					" ms, estimated " Round(Abs(position[axis]-prior),2) " tiles).", "target-moved", 750)
