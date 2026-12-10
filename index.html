@@ -92,6 +92,9 @@
 @media(max-width:780px){.collect-grid{gap:10px}.collect-stack{gap:10px}.collect-head,.collect-items,.collect-options{padding-inline:11px}.collect-row{gap:6px}}
 @media(max-width:590px){.collect-grid{grid-template-columns:1fr}.collect-row{gap:9px}}
 @media(max-width:340px){.detail-grid{grid-template-columns:1fr}}
+.engine-group{grid-column:1/-1;min-width:0;display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:14px;padding:14px;border:1px solid #d7dee6;margin:0}
+.engine-group legend{padding:0 6px;font-weight:700}.engine-group label:has([type=checkbox]){display:flex;align-items:center;justify-content:space-between;gap:8px}
+.engine-fold{grid-column:1/-1}.engine-fold summary{padding:12px;cursor:pointer;border:1px solid #d7dee6}
 </style>
 </head>
 <body>
@@ -115,8 +118,10 @@
     <nav aria-label="주 메뉴">
       <button type="button" class="nav" data-page="gather" aria-current="page"><span class="nav-icon" aria-hidden="true"></span>채집</button>
       <button type="button" class="nav" data-page="collect"><span class="nav-icon" aria-hidden="true"></span>수집</button>
+      <button type="button" class="nav" data-page="boost" data-desktop hidden>부스트</button>
       <button type="button" class="nav" data-page="quest"><span class="nav-icon" aria-hidden="true"></span>퀘스트</button>
       <button type="button" class="nav" data-page="planter"><span class="nav-icon" aria-hidden="true"></span>화분</button>
+      <button type="button" class="nav" data-page="status" data-desktop hidden>상태</button>
       <button type="button" class="nav" data-page="settings"><span class="nav-icon" aria-hidden="true"></span>기본 설정</button>
     </nav>
   </div>
@@ -179,6 +184,16 @@
               <button class="button primary" type="submit">설정 저장</button>
             </form>
           </section>
+          <section class="panel" id="engine-options" hidden>
+            <header class="panel-head"><h2 id="engine-options-title">세부 설정</h2></header>
+            <form class="settings-form" id="engine-options-form">
+              <div class="inputs" id="engine-options-fields"></div>
+              <div class="buttons"><button class="button primary" type="submit">세부 설정 저장</button></div>
+            </form>
+          </section>
+          <section class="panel log" id="engine-status" hidden>
+            <h2>실행 기록</h2><ul id="engine-history"></ul>
+          </section>
         </div>
         <aside class="side" aria-label="실행 정보">
           <section class="panel checks" aria-labelledby="check-title">
@@ -208,6 +223,7 @@
   </div>
 </section>
 <div class="toast" id="toast" role="status" hidden></div><span id="announce" class="sr" role="status"></span>
+<script src="desktop.js"></script>
 <script>
 "use strict";
 const fields = {pine:"소나무숲", stump:"그루터기밭", dandelion:"민들레밭", rose:"장미밭", pumpkin:"호박밭", spider:"거미밭", pepper:"고추밭", mountain:"산꼭대기", blueberry:"블루베리밭", blueflower:"파란 꽃밭"};
@@ -299,8 +315,10 @@ let page = "gather", editing = null, editorDirty = false, phase = "ready", elaps
 let lastRunSeconds = null;
 for (const [key, label] of Object.entries(fields)) editor.elements.field.add(new Option(label,key));
 function store() {
+  if (window.swarm) return window.swarm.save();
   try { localStorage.setItem(key,JSON.stringify(config)); }
   catch { toast("현재 창에서만 설정을 유지해요."); }
+  return true;
 }
 function toast(message) {
   clearTimeout(toastTimeout);
@@ -319,10 +337,11 @@ function openPage(name) {
   $("gather").hidden = name !== "gather";
   $("collect").hidden = name !== "collect";
   $("settings").hidden = name !== "settings";
-  $("preferences").hidden = !["quest","planter"].includes(name);
+  $("preferences").hidden = !["quest","planter"].includes(name) || Boolean(window.swarm && name === "planter");
   if (name === "settings") fillSettings();
   if (name === "collect" && !$("collect-grid").children.length) renderCollect();
   if (!$("preferences").hidden) renderPreferences();
+  window.swarm?.openPage(name);
 }
 function renderQueue() {
   $("empty").hidden = Boolean(config.queue.length);
@@ -332,7 +351,7 @@ function renderQueue() {
     const classes = [current && "active", index === editing && "focused"].filter(Boolean).join(" ");
     return `<li class="${classes}"><div><strong class="field-name">${label}</strong><span class="field-meta">${sizes[row.size]} · ${spots[row.spot]}</span></div><div class="queue-detail"><strong>${patterns[row.pattern]}</strong><span class="field-meta">${row.minutes}분 · 가방 ${row.capacity}%</span></div><div class="order"><button class="button text" type="button" data-shift="-1" data-index="${index}" aria-label="${label} 순서 올리기" ${index === 0 || phase !== "ready" ? "disabled" : ""}>↑</button><button class="button text" type="button" data-shift="1" data-index="${index}" aria-label="${label} 순서 내리기" ${index === config.queue.length - 1 || phase !== "ready" ? "disabled" : ""}>↓</button><button class="button text" type="button" data-edit="${index}" aria-label="${label} 설정" aria-pressed="${index === editing}" ${phase !== "ready" ? "disabled" : ""}>설정</button></div></li>`;
   }).join("");
-  $("add").disabled = phase !== "ready";
+  $("add").disabled = phase !== "ready" || Boolean(window.swarm && config.queue.length >= 3);
 }
 function showEditor(index, focus = true) {
   if (editorDirty) { toast("열려 있는 밭 설정을 먼저 저장하거나 취소해 주세요."); return; }
@@ -473,19 +492,19 @@ function renderChecks() {
 function renderRun() {
   const total = runSeconds();
   const inCycle = Math.floor(total) % 24;
-  const step = inCycle < 4 ? "밭으로 이동 중" : inCycle < 19 ? "꽃가루 채집 중" : "벌집으로 복귀 중";
+  const step = window.swarm?.task() ?? (inCycle < 4 ? "밭으로 이동 중" : inCycle < 19 ? "꽃가루 채집 중" : "벌집으로 복귀 중");
   const field = config.queue[active];
   const next = config.queue[(active + (phase === "ready" ? 0 : 1)) % config.queue.length];
   $("phase").textContent = {ready:"대기 중",running:"실행 중",paused:"일시정지"}[phase];
   $("phase").dataset.phase = phase;
   $("run-field").hidden = phase === "ready";
-  $("run-field").textContent = phase === "ready" ? "시작 대기 중" : fields[field.field];
+  $("run-field").textContent = phase === "ready" ? "시작 대기 중" : fields[field?.field] ?? "";
   $("run-step").hidden = phase !== "running";
   $("run-step").textContent = phase === "running" ? step : "";
   $("timer").textContent = clockText(total);
   $("monitor-state").textContent = phase === "ready" && lastRunSeconds !== null ? "정지됨" : $("phase").textContent;
   $("monitor-task").hidden = phase === "ready";
-  $("monitor-task").textContent = phase === "ready" ? "" : fields[field.field] + (phase === "running" ? " · " + step : "");
+  $("monitor-task").textContent = phase === "ready" ? "" : (fields[field?.field] ?? "") + (phase === "running" ? " · " + step : "");
   $("monitor-timer").textContent = clockText(phase === "ready" ? lastRunSeconds ?? 0 : total);
   $("monitor-time-label").textContent = phase === "ready" && lastRunSeconds !== null ? "마지막 실행 시간" : "실행 시간";
   $("next-field").textContent = next ? fields[next.field] : "밭 없음";
@@ -494,12 +513,13 @@ function renderRun() {
   $("pause-label").textContent = phase === "paused" ? "재개 (F2)" : "일시정지 (F2)";
   $("pause").disabled = phase === "ready";
   $("stop").disabled = phase === "ready";
-  if (phase === "running" && step !== lastStep) {
+  if (!window.swarm && phase === "running" && step !== lastStep) {
     lastStep = step;
     log(fields[field.field] + " · " + step);
   }
 }
 function runSeconds() {
+  if (window.swarm) return window.swarm.seconds();
   return elapsed + (phase === "running" ? (performance.now() - startedAt) / 1000 : 0);
 }
 function clockText(seconds) {
@@ -528,7 +548,8 @@ function renderLogList(id,limit) {
 function announce(message) { $("announce").textContent = message; }
 function render() {
   renderQueue(); renderChecks(); renderRun();
-  for (const control of editor.querySelectorAll("input,select,button")) control.disabled = phase !== "ready";
+  for (const control of editor.querySelectorAll("input,select,button"))
+    control.disabled = phase !== "ready" || Boolean(window.swarm && control.name === "calibrated");
 }
 document.querySelectorAll("[data-page],[data-open]").forEach(button => button.addEventListener("click",() => openPage(button.dataset.page || button.dataset.open)));
 $("add").addEventListener("click",() => showEditor(-1));
@@ -569,7 +590,7 @@ document.addEventListener("invalid",event => {
   input.focus();
   toast(input.min ? `${input.min}~${input.max} 범위에서 입력해 주세요.` : "이 항목의 값을 확인해 주세요.");
 },true);
-editor.addEventListener("submit",event => {
+editor.addEventListener("submit",async event => {
   event.preventDefault();
   if (phase !== "ready" || editing === null) return;
   const data = Object.fromEntries(new FormData(editor));
@@ -578,16 +599,16 @@ editor.addEventListener("submit",event => {
   else config.queue[editing] = row;
   const index = editing === -1 ? config.queue.length - 1 : editing;
   closeEditor();
-  store(); render();
+  const saved = await store(); render();
   document.querySelector(`[data-edit="${index}"]`).focus();
-  toast("밭 설정을 저장했어요.");
+  if (saved) toast("밭 설정을 저장했어요.");
 });
-settingsForm.addEventListener("submit",event => {
+settingsForm.addEventListener("submit",async event => {
   event.preventDefault();
   const form = settingsForm.elements;
   config.settings = {hive:Number(form.hive.value),speed:Number(form.speed.value),language:form.language.value,speedCorrection:form.speedCorrection.checked};
   $("notice").hidden = true;
-  store(); renderChecks(); toast("기본 설정을 저장했어요.");
+  const saved = await store(); renderChecks(); if (saved) toast("기본 설정을 저장했어요.");
 });
 $("preference-list").addEventListener("change",event => {
   const input = event.target;
@@ -641,6 +662,7 @@ $("start").addEventListener("click",() => {
     : invalidTracking ? fields[invalidTracking.field] + "의 선택한 채집 방식에 중앙 스프링클러, 이동속도 보정, 밭 보정이 필요해요." : "";
   $("notice").hidden = !message;
   if (message) { $("notice").textContent = message; return; }
+  if (window.swarm) { window.swarm.command(phase === "paused" ? "pause" : "start"); return; }
   const resuming = phase === "paused";
   phase = "running";
   startedAt = performance.now();
@@ -651,6 +673,7 @@ $("start").addEventListener("click",() => {
   $("pause").focus();
 });
 $("pause").addEventListener("click",() => {
+  if (window.swarm) { window.swarm.command("pause"); return; }
   if (phase === "paused") {
     $("start").click();
     return;
@@ -662,6 +685,7 @@ $("pause").addEventListener("click",() => {
   $("start").focus();
 });
 $("stop").addEventListener("click",() => {
+  if (window.swarm) { window.swarm.command("stop"); return; }
   lastRunSeconds = runSeconds();
   phase = "ready"; elapsed = 0; active = 0;
   showEditor(active,false);
@@ -696,6 +720,7 @@ window.addEventListener("keydown",event => {
   if (!event.repeat && !button.disabled) button.click();
 });
 setInterval(() => {
+  if (window.swarm) return;
   if (phase !== "running") return;
   const cycle = Math.floor(runSeconds() / 24);
   const next = cycle % config.queue.length;
@@ -704,6 +729,7 @@ setInterval(() => {
 },500);
 render();
 if (config.queue.length) showEditor(0,false);
+window.swarm?.boot();
 </script>
 </body>
 </html>

@@ -1,7 +1,7 @@
 # Swarm Macro
 
-- Windows에서 `START.bat`를 실행하면 Natro 기반 매크로와 기존 설정 창이 열립니다.
-- `index.html`은 한국어 설정 화면 미리보기입니다. 여기서 설정을 바꾸거나 시작을 눌러도 실제 매크로에는 반영되지 않습니다.
+- Windows에서 `START.bat`를 실행하면 실제 엔진에 연결된 한국어 Swarm Macro 창이 열립니다.
+- `index.html`을 파일로 직접 열면 미리보기를 사용할 수 있습니다. 실제 설정을 저장하거나 매크로를 실행할 때는 `START.bat`로 연 창을 사용하세요.
 - 엔진에서 Token 채집을 사용하려면 `TOKEN-CALIBRATE.bat`를 실행합니다. 보정 순서는 [Token 패턴 설명서](TOKEN-PATTERN.md)를 참고하세요.
 - `Gather → Pattern Shape`에서 `Roam`(밭 전체 순회) 또는 `Hunt`(밭 순회와 토큰 추적)를 선택할 수 있습니다. 두 방식 모두 밭 보정이 필요합니다.
 - `Quests → 정규 퀘스트`를 켜면 퀘스트 창을 영어 OCR로 읽고 꽃가루와 지원하는 일반 몹 목표를 진행합니다. 검은곰은 기본 경로를 사용합니다.

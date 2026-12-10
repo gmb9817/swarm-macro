@@ -28,6 +28,7 @@ You should have received a copy of the license along with Natro Macro. If not, p
 #Include "Gdip_All.ahk"
 #Include "Gdip_ImageSearch.ahk"
 #Include "JSON.ahk"
+#Include "DesktopBridge.ahk"
 #Include "Roblox.ahk"
 #Include "PolarQuestTitle.ahk"
 #Include "ActivityProgress.ahk"
@@ -116,6 +117,7 @@ MacroIpc.On(0x5558, nm_AmuletPrompt)
 MacroIpc.On(0x5559, nm_FindItem)
 MacroIpc.On(0x5560, nm_copyDebugLog)
 MacroIpc.On(0x5561, nm_RequestTokenReturn)
+MacroIpc.On(0x5562, DesktopCommand)
 OnMessage(0x0020, nm_WM_SETCURSOR)
 
 ; set version identifier
@@ -2439,8 +2441,8 @@ nm_MajorUpdateHelp(*)
 OnExit(GetOut)
 MainGui := Gui((AlwaysOnTop ? "+AlwaysOnTop " : "") "+Border +OwnDialogs", "Natro Macro (Loading 0%)")
 WinSetTransparent 255-floor(GuiTransparency*2.55), MainGui
-MainGui.Show("x" GuiX " y" GuiY " w490 h275")
-SetLoadingProgress(percent) => MainGui.Title := "Natro Macro (Loading " Round(percent) "%)"
+MainGui.Show((DesktopDirectory() != "" ? "Hide " : "") "x" GuiX " y" GuiY " w490 h275")
+SetLoadingProgress(percent) => MainGui.Title := "Swarm Macro (Loading " Round(percent) "%)"
 MainGui.OnEvent("Close", (*) => ExitApp())
 MainGui.SetFont("s8 cDefault Norm", "Tahoma")
 MainGui.SetFont("w700")
@@ -3432,14 +3434,14 @@ SetLoadingProgress(100)
 nm_LockTabs(0)
 nm_setStatus("Startup", "UI")
 TabCtrl.Focus()
-MainGui.Title := "Natro Macro"
+MainGui.Title := "Swarm Macro"
 MainGui["StartButton"].Enabled := 1
 MainGui["PauseButton"].Enabled := 1
 MainGui["StopButton"].Enabled := 1
 
 ;enable hotkeys
 try {
-	Hotkey StartHotkey, start, "On"
+	Hotkey StartHotkey, (DesktopDirectory() != "" ? DesktopStartHotkey : start), "On"
 	Hotkey PauseHotkey, nm_pause, "On"
 	Hotkey AutoClickerHotkey, autoclicker, "On T2"
 	Hotkey TimersHotkey, timers, "On"
@@ -3447,6 +3449,7 @@ try {
 }
 
 SetTimer Background, 2000
+DesktopReady()
 if (A_Args.Has(1) && (A_Args[1] = 1)){
 	ForceStart := 1
 	SetTimer start, -1000
@@ -10622,6 +10625,8 @@ nm_setStatus(newState:=0, newObjective:=0){
 			objective:=newObjective
 	}
 	stateString := ((newState ? newState : state) . ": " . (newObjective ? newObjective : objective))
+	if DesktopDirectory() != ""
+		try DesktopPublish()
 
 	statuslog.Push("[" A_Hour ":" A_Min ":" A_Sec "] " (InStr(stateString, "`n") ? SubStr(stateString, 1, InStr(stateString, "`n")-1) : stateString))
 	statuslog.RemoveAt(1,(statuslog.Length>15) ? statuslog.Length-15 : 0), len:=statuslog.Length

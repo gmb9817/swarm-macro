@@ -1,0 +1,3804 @@
+{
+ "FieldName1": {
+  "section": "Gather",
+  "label": "1번 밭 · 밭",
+  "type": "choice",
+  "options": [
+   "None",
+   "Sunflower",
+   "Dandelion",
+   "Mushroom",
+   "Blue Flower",
+   "Clover",
+   "Spider",
+   "Bamboo",
+   "Strawberry",
+   "Pineapple",
+   "Stump",
+   "Cactus",
+   "Pumpkin",
+   "Rose",
+   "Pine Tree",
+   "Mountain Top",
+   "Coconut",
+   "Pepper"
+  ]
+ },
+ "FieldPattern1": {
+  "section": "Gather",
+  "label": "1번 밭 · 패턴",
+  "type": "choice",
+  "options": [
+   "None",
+   "CornerXSnake",
+   "Snake",
+   "XSnake",
+   "Squares",
+   "Lines",
+   "Stationary",
+   "Auryn",
+   "Diamonds",
+   "Fork",
+   "Slimline",
+   "SuperCat",
+   "e_lol",
+   "Token",
+   "Roam",
+   "Hunt"
+  ]
+ },
+ "FieldPatternSize1": {
+  "section": "Gather",
+  "label": "1번 밭 · 크기",
+  "type": "choice",
+  "options": [
+   "XS",
+   "S",
+   "M",
+   "L",
+   "XL"
+  ]
+ },
+ "FieldSprinklerLoc1": {
+  "section": "Gather",
+  "label": "1번 밭 · 스프링클러",
+  "type": "choice",
+  "options": [
+   "Center",
+   "Upper Left",
+   "Upper Right",
+   "Lower Left",
+   "Lower Right",
+   "Upper",
+   "Lower",
+   "Left",
+   "Right"
+  ]
+ },
+ "FieldRotateDirection1": {
+  "section": "Gather",
+  "label": "1번 밭 · 회전 방향",
+  "type": "choice",
+  "options": [
+   "None",
+   "Left",
+   "Right"
+  ]
+ },
+ "FieldReturnType1": {
+  "section": "Gather",
+  "label": "1번 밭 · 복귀",
+  "type": "choice",
+  "options": [
+   "Walk",
+   "Reset",
+   "Whirligig"
+  ]
+ },
+ "FieldUntilMins1": {
+  "section": "Gather",
+  "label": "1번 밭 · 시간 (분)",
+  "type": "number",
+  "options": [
+   1,
+   120
+  ]
+ },
+ "FieldUntilPack1": {
+  "section": "Gather",
+  "label": "1번 밭 · 가방 (%)",
+  "type": "number",
+  "options": [
+   1,
+   100
+  ]
+ },
+ "FieldPatternReps1": {
+  "section": "Gather",
+  "label": "1번 밭 · 패턴 너비",
+  "type": "number",
+  "options": [
+   1,
+   20
+  ]
+ },
+ "FieldSprinklerDist1": {
+  "section": "Gather",
+  "label": "1번 밭 · 스프링클러 거리",
+  "type": "number",
+  "options": [
+   0,
+   10
+  ]
+ },
+ "FieldRotateTimes1": {
+  "section": "Gather",
+  "label": "1번 밭 · 회전 횟수",
+  "type": "number",
+  "options": [
+   0,
+   8
+  ]
+ },
+ "FieldPatternShift1": {
+  "section": "Gather",
+  "label": "1번 밭 · 시프트락",
+  "type": "bool"
+ },
+ "FieldPatternInvertFB1": {
+  "section": "Gather",
+  "label": "1번 밭 · 앞뒤 반전",
+  "type": "bool"
+ },
+ "FieldPatternInvertLR1": {
+  "section": "Gather",
+  "label": "1번 밭 · 좌우 반전",
+  "type": "bool"
+ },
+ "FieldDriftCheck1": {
+  "section": "Gather",
+  "label": "1번 밭 · 위치 보정",
+  "type": "bool"
+ },
+ "FieldName2": {
+  "section": "Gather",
+  "label": "2번 밭 · 밭",
+  "type": "choice",
+  "options": [
+   "None",
+   "Sunflower",
+   "Dandelion",
+   "Mushroom",
+   "Blue Flower",
+   "Clover",
+   "Spider",
+   "Bamboo",
+   "Strawberry",
+   "Pineapple",
+   "Stump",
+   "Cactus",
+   "Pumpkin",
+   "Rose",
+   "Pine Tree",
+   "Mountain Top",
+   "Coconut",
+   "Pepper"
+  ]
+ },
+ "FieldPattern2": {
+  "section": "Gather",
+  "label": "2번 밭 · 패턴",
+  "type": "choice",
+  "options": [
+   "None",
+   "CornerXSnake",
+   "Snake",
+   "XSnake",
+   "Squares",
+   "Lines",
+   "Stationary",
+   "Auryn",
+   "Diamonds",
+   "Fork",
+   "Slimline",
+   "SuperCat",
+   "e_lol",
+   "Token",
+   "Roam",
+   "Hunt"
+  ]
+ },
+ "FieldPatternSize2": {
+  "section": "Gather",
+  "label": "2번 밭 · 크기",
+  "type": "choice",
+  "options": [
+   "XS",
+   "S",
+   "M",
+   "L",
+   "XL"
+  ]
+ },
+ "FieldSprinklerLoc2": {
+  "section": "Gather",
+  "label": "2번 밭 · 스프링클러",
+  "type": "choice",
+  "options": [
+   "Center",
+   "Upper Left",
+   "Upper Right",
+   "Lower Left",
+   "Lower Right",
+   "Upper",
+   "Lower",
+   "Left",
+   "Right"
+  ]
+ },
+ "FieldRotateDirection2": {
+  "section": "Gather",
+  "label": "2번 밭 · 회전 방향",
+  "type": "choice",
+  "options": [
+   "None",
+   "Left",
+   "Right"
+  ]
+ },
+ "FieldReturnType2": {
+  "section": "Gather",
+  "label": "2번 밭 · 복귀",
+  "type": "choice",
+  "options": [
+   "Walk",
+   "Reset",
+   "Whirligig"
+  ]
+ },
+ "FieldUntilMins2": {
+  "section": "Gather",
+  "label": "2번 밭 · 시간 (분)",
+  "type": "number",
+  "options": [
+   1,
+   120
+  ]
+ },
+ "FieldUntilPack2": {
+  "section": "Gather",
+  "label": "2번 밭 · 가방 (%)",
+  "type": "number",
+  "options": [
+   1,
+   100
+  ]
+ },
+ "FieldPatternReps2": {
+  "section": "Gather",
+  "label": "2번 밭 · 패턴 너비",
+  "type": "number",
+  "options": [
+   1,
+   20
+  ]
+ },
+ "FieldSprinklerDist2": {
+  "section": "Gather",
+  "label": "2번 밭 · 스프링클러 거리",
+  "type": "number",
+  "options": [
+   0,
+   10
+  ]
+ },
+ "FieldRotateTimes2": {
+  "section": "Gather",
+  "label": "2번 밭 · 회전 횟수",
+  "type": "number",
+  "options": [
+   0,
+   8
+  ]
+ },
+ "FieldPatternShift2": {
+  "section": "Gather",
+  "label": "2번 밭 · 시프트락",
+  "type": "bool"
+ },
+ "FieldPatternInvertFB2": {
+  "section": "Gather",
+  "label": "2번 밭 · 앞뒤 반전",
+  "type": "bool"
+ },
+ "FieldPatternInvertLR2": {
+  "section": "Gather",
+  "label": "2번 밭 · 좌우 반전",
+  "type": "bool"
+ },
+ "FieldDriftCheck2": {
+  "section": "Gather",
+  "label": "2번 밭 · 위치 보정",
+  "type": "bool"
+ },
+ "FieldName3": {
+  "section": "Gather",
+  "label": "3번 밭 · 밭",
+  "type": "choice",
+  "options": [
+   "None",
+   "Sunflower",
+   "Dandelion",
+   "Mushroom",
+   "Blue Flower",
+   "Clover",
+   "Spider",
+   "Bamboo",
+   "Strawberry",
+   "Pineapple",
+   "Stump",
+   "Cactus",
+   "Pumpkin",
+   "Rose",
+   "Pine Tree",
+   "Mountain Top",
+   "Coconut",
+   "Pepper"
+  ]
+ },
+ "FieldPattern3": {
+  "section": "Gather",
+  "label": "3번 밭 · 패턴",
+  "type": "choice",
+  "options": [
+   "None",
+   "CornerXSnake",
+   "Snake",
+   "XSnake",
+   "Squares",
+   "Lines",
+   "Stationary",
+   "Auryn",
+   "Diamonds",
+   "Fork",
+   "Slimline",
+   "SuperCat",
+   "e_lol",
+   "Token",
+   "Roam",
+   "Hunt"
+  ]
+ },
+ "FieldPatternSize3": {
+  "section": "Gather",
+  "label": "3번 밭 · 크기",
+  "type": "choice",
+  "options": [
+   "XS",
+   "S",
+   "M",
+   "L",
+   "XL"
+  ]
+ },
+ "FieldSprinklerLoc3": {
+  "section": "Gather",
+  "label": "3번 밭 · 스프링클러",
+  "type": "choice",
+  "options": [
+   "Center",
+   "Upper Left",
+   "Upper Right",
+   "Lower Left",
+   "Lower Right",
+   "Upper",
+   "Lower",
+   "Left",
+   "Right"
+  ]
+ },
+ "FieldRotateDirection3": {
+  "section": "Gather",
+  "label": "3번 밭 · 회전 방향",
+  "type": "choice",
+  "options": [
+   "None",
+   "Left",
+   "Right"
+  ]
+ },
+ "FieldReturnType3": {
+  "section": "Gather",
+  "label": "3번 밭 · 복귀",
+  "type": "choice",
+  "options": [
+   "Walk",
+   "Reset",
+   "Whirligig"
+  ]
+ },
+ "FieldUntilMins3": {
+  "section": "Gather",
+  "label": "3번 밭 · 시간 (분)",
+  "type": "number",
+  "options": [
+   1,
+   120
+  ]
+ },
+ "FieldUntilPack3": {
+  "section": "Gather",
+  "label": "3번 밭 · 가방 (%)",
+  "type": "number",
+  "options": [
+   1,
+   100
+  ]
+ },
+ "FieldPatternReps3": {
+  "section": "Gather",
+  "label": "3번 밭 · 패턴 너비",
+  "type": "number",
+  "options": [
+   1,
+   20
+  ]
+ },
+ "FieldSprinklerDist3": {
+  "section": "Gather",
+  "label": "3번 밭 · 스프링클러 거리",
+  "type": "number",
+  "options": [
+   0,
+   10
+  ]
+ },
+ "FieldRotateTimes3": {
+  "section": "Gather",
+  "label": "3번 밭 · 회전 횟수",
+  "type": "number",
+  "options": [
+   0,
+   8
+  ]
+ },
+ "FieldPatternShift3": {
+  "section": "Gather",
+  "label": "3번 밭 · 시프트락",
+  "type": "bool"
+ },
+ "FieldPatternInvertFB3": {
+  "section": "Gather",
+  "label": "3번 밭 · 앞뒤 반전",
+  "type": "bool"
+ },
+ "FieldPatternInvertLR3": {
+  "section": "Gather",
+  "label": "3번 밭 · 좌우 반전",
+  "type": "bool"
+ },
+ "FieldDriftCheck3": {
+  "section": "Gather",
+  "label": "3번 밭 · 위치 보정",
+  "type": "bool"
+ },
+ "HiveSlot": {
+  "section": "Settings",
+  "label": "벌집 번호",
+  "type": "number",
+  "options": [
+   1,
+   6
+  ]
+ },
+ "HiveBees": {
+  "section": "Settings",
+  "label": "벌 수",
+  "type": "number",
+  "options": [
+   1,
+   50
+  ]
+ },
+ "MoveSpeedNum": {
+  "section": "Settings",
+  "label": "기본 이동속도",
+  "type": "number",
+  "options": [
+   1,
+   100
+  ]
+ },
+ "ConvertMins": {
+  "section": "Settings",
+  "label": "풍선 변환 간격 (분)",
+  "type": "number",
+  "options": [
+   1,
+   180
+  ]
+ },
+ "NewWalk": {
+  "section": "Settings",
+  "label": "이동속도 보정",
+  "type": "bool"
+ },
+ "DisableToolUse": {
+  "section": "Settings",
+  "label": "채집 도구 사용 끄기",
+  "type": "bool"
+ },
+ "MoveMethod": {
+  "section": "Settings",
+  "label": "이동 방식",
+  "type": "choice",
+  "options": [
+   "Cannon",
+   "Walk"
+  ]
+ },
+ "SprinklerType": {
+  "section": "Settings",
+  "label": "스프링클러 종류",
+  "type": "choice",
+  "options": [
+   "None",
+   "Basic",
+   "Silver",
+   "Golden",
+   "Diamond",
+   "Supreme"
+  ]
+ },
+ "ConvertBalloon": {
+  "section": "Settings",
+  "label": "풍선 변환",
+  "type": "choice",
+  "options": [
+   "Never",
+   "Gather",
+   "Every",
+   "Always"
+  ]
+ },
+ "ClockCheck": {
+  "section": "Collect",
+  "label": "풍요의 시계",
+  "type": "bool"
+ },
+ "AntPassCheck": {
+  "section": "Collect",
+  "label": "개미 패스",
+  "type": "bool"
+ },
+ "AntPassBuyCheck": {
+  "section": "Collect",
+  "label": "개미 패스 구매",
+  "type": "bool"
+ },
+ "RoboPassCheck": {
+  "section": "Collect",
+  "label": "로보 패스",
+  "type": "bool"
+ },
+ "HoneystormCheck": {
+  "section": "Collect",
+  "label": "꿀 폭풍",
+  "type": "bool"
+ },
+ "HoneyDisCheck": {
+  "section": "Collect",
+  "label": "꿀 디스펜서",
+  "type": "bool"
+ },
+ "TreatDisCheck": {
+  "section": "Collect",
+  "label": "간식 디스펜서",
+  "type": "bool"
+ },
+ "BlueberryDisCheck": {
+  "section": "Collect",
+  "label": "블루베리 디스펜서",
+  "type": "bool"
+ },
+ "StrawberryDisCheck": {
+  "section": "Collect",
+  "label": "딸기 디스펜서",
+  "type": "bool"
+ },
+ "CoconutDisCheck": {
+  "section": "Collect",
+  "label": "코코넛 디스펜서",
+  "type": "bool"
+ },
+ "RoyalJellyDisCheck": {
+  "section": "Collect",
+  "label": "로얄젤리 디스펜서",
+  "type": "bool"
+ },
+ "GlueDisCheck": {
+  "section": "Collect",
+  "label": "글루 디스펜서",
+  "type": "bool"
+ },
+ "MondoBuffCheck": {
+  "section": "Collect",
+  "label": "몬도 칙",
+  "type": "bool"
+ },
+ "StickerPrinterCheck": {
+  "section": "Collect",
+  "label": "스티커 프린터",
+  "type": "bool"
+ },
+ "NormalMemoryMatchCheck": {
+  "section": "Collect",
+  "label": "일반 메모리 매치",
+  "type": "bool"
+ },
+ "MegaMemoryMatchCheck": {
+  "section": "Collect",
+  "label": "메가 메모리 매치",
+  "type": "bool"
+ },
+ "NightMemoryMatchCheck": {
+  "section": "Collect",
+  "label": "야간 메모리 매치",
+  "type": "bool"
+ },
+ "ExtremeMemoryMatchCheck": {
+  "section": "Collect",
+  "label": "익스트림 메모리 매치",
+  "type": "bool"
+ },
+ "WinterMemoryMatchCheck": {
+  "section": "Collect",
+  "label": "겨울 메모리 매치",
+  "type": "bool"
+ },
+ "MemoryMatchInterruptCheck": {
+  "section": "Collect",
+  "label": "채집 중 메모리 매치",
+  "type": "bool"
+ },
+ "BeesmasGatherInterruptCheck": {
+  "section": "Collect",
+  "label": "채집 중 비스마스",
+  "type": "bool"
+ },
+ "StockingsCheck": {
+  "section": "Collect",
+  "label": "양말",
+  "type": "bool"
+ },
+ "WreathCheck": {
+  "section": "Collect",
+  "label": "화환",
+  "type": "bool"
+ },
+ "FeastCheck": {
+  "section": "Collect",
+  "label": "만찬",
+  "type": "bool"
+ },
+ "GingerbreadCheck": {
+  "section": "Collect",
+  "label": "진저브레드 하우스",
+  "type": "bool"
+ },
+ "SnowMachineCheck": {
+  "section": "Collect",
+  "label": "눈 기계",
+  "type": "bool"
+ },
+ "CandlesCheck": {
+  "section": "Collect",
+  "label": "양초",
+  "type": "bool"
+ },
+ "SamovarCheck": {
+  "section": "Collect",
+  "label": "사모바르",
+  "type": "bool"
+ },
+ "LidArtCheck": {
+  "section": "Collect",
+  "label": "뚜껑 그림",
+  "type": "bool"
+ },
+ "GummyBeaconCheck": {
+  "section": "Collect",
+  "label": "구미 비컨",
+  "type": "bool"
+ },
+ "BugrunInterruptCheck": {
+  "section": "Collect",
+  "label": "채집 중 사냥",
+  "type": "bool"
+ },
+ "BugrunLadybugsCheck": {
+  "section": "Collect",
+  "label": "무당벌레",
+  "type": "bool"
+ },
+ "BugrunRhinoBeetlesCheck": {
+  "section": "Collect",
+  "label": "코뿔소딱정벌레",
+  "type": "bool"
+ },
+ "BugrunSpiderCheck": {
+  "section": "Collect",
+  "label": "거미",
+  "type": "bool"
+ },
+ "BugrunMantisCheck": {
+  "section": "Collect",
+  "label": "사마귀",
+  "type": "bool"
+ },
+ "BugrunScorpionsCheck": {
+  "section": "Collect",
+  "label": "전갈",
+  "type": "bool"
+ },
+ "BugrunWerewolfCheck": {
+  "section": "Collect",
+  "label": "늑대인간",
+  "type": "bool"
+ },
+ "KingBeetleCheck": {
+  "section": "Collect",
+  "label": "킹 비틀",
+  "type": "bool"
+ },
+ "TunnelBearCheck": {
+  "section": "Collect",
+  "label": "터널 베어",
+  "type": "bool"
+ },
+ "StumpSnailCheck": {
+  "section": "Collect",
+  "label": "그루터기 달팽이",
+  "type": "bool"
+ },
+ "CommandoCheck": {
+  "section": "Collect",
+  "label": "코만도 칙",
+  "type": "bool"
+ },
+ "CocoCrabCheck": {
+  "section": "Collect",
+  "label": "코코넛 크랩",
+  "type": "bool"
+ },
+ "StingerCheck": {
+  "section": "Collect",
+  "label": "비셔스 비",
+  "type": "bool"
+ },
+ "MicroConverterMatchIgnore": {
+  "section": "Collect",
+  "label": "MicroConverter",
+  "type": "number",
+  "options": [
+   0,
+   31
+  ]
+ },
+ "SunflowerSeedMatchIgnore": {
+  "section": "Collect",
+  "label": "SunflowerSeed",
+  "type": "number",
+  "options": [
+   0,
+   31
+  ]
+ },
+ "JellyBeanMatchIgnore": {
+  "section": "Collect",
+  "label": "JellyBean",
+  "type": "number",
+  "options": [
+   0,
+   31
+  ]
+ },
+ "RoyalJellyMatchIgnore": {
+  "section": "Collect",
+  "label": "RoyalJelly",
+  "type": "number",
+  "options": [
+   0,
+   31
+  ]
+ },
+ "TicketMatchIgnore": {
+  "section": "Collect",
+  "label": "Ticket",
+  "type": "number",
+  "options": [
+   0,
+   31
+  ]
+ },
+ "CyanTrimMatchIgnore": {
+  "section": "Collect",
+  "label": "CyanTrim",
+  "type": "number",
+  "options": [
+   0,
+   31
+  ]
+ },
+ "OilMatchIgnore": {
+  "section": "Collect",
+  "label": "Oil",
+  "type": "number",
+  "options": [
+   0,
+   31
+  ]
+ },
+ "StrawberryMatchIgnore": {
+  "section": "Collect",
+  "label": "Strawberry",
+  "type": "number",
+  "options": [
+   0,
+   31
+  ]
+ },
+ "CoconutMatchIgnore": {
+  "section": "Collect",
+  "label": "Coconut",
+  "type": "number",
+  "options": [
+   0,
+   31
+  ]
+ },
+ "TropicalDrinkMatchIgnore": {
+  "section": "Collect",
+  "label": "TropicalDrink",
+  "type": "number",
+  "options": [
+   0,
+   31
+  ]
+ },
+ "RedExtractMatchIgnore": {
+  "section": "Collect",
+  "label": "RedExtract",
+  "type": "number",
+  "options": [
+   0,
+   31
+  ]
+ },
+ "MagicBeanMatchIgnore": {
+  "section": "Collect",
+  "label": "MagicBean",
+  "type": "number",
+  "options": [
+   0,
+   31
+  ]
+ },
+ "PineappleMatchIgnore": {
+  "section": "Collect",
+  "label": "Pineapple",
+  "type": "number",
+  "options": [
+   0,
+   31
+  ]
+ },
+ "StarJellyMatchIgnore": {
+  "section": "Collect",
+  "label": "StarJelly",
+  "type": "number",
+  "options": [
+   0,
+   31
+  ]
+ },
+ "EnzymeMatchIgnore": {
+  "section": "Collect",
+  "label": "Enzyme",
+  "type": "number",
+  "options": [
+   0,
+   31
+  ]
+ },
+ "BlueExtractMatchIgnore": {
+  "section": "Collect",
+  "label": "BlueExtract",
+  "type": "number",
+  "options": [
+   0,
+   31
+  ]
+ },
+ "GumdropMatchIgnore": {
+  "section": "Collect",
+  "label": "Gumdrop",
+  "type": "number",
+  "options": [
+   0,
+   31
+  ]
+ },
+ "FieldDiceMatchIgnore": {
+  "section": "Collect",
+  "label": "FieldDice",
+  "type": "number",
+  "options": [
+   0,
+   31
+  ]
+ },
+ "MoonCharmMatchIgnore": {
+  "section": "Collect",
+  "label": "MoonCharm",
+  "type": "number",
+  "options": [
+   0,
+   31
+  ]
+ },
+ "BlueberryMatchIgnore": {
+  "section": "Collect",
+  "label": "Blueberry",
+  "type": "number",
+  "options": [
+   0,
+   31
+  ]
+ },
+ "GlitterMatchIgnore": {
+  "section": "Collect",
+  "label": "Glitter",
+  "type": "number",
+  "options": [
+   0,
+   31
+  ]
+ },
+ "StingerMatchIgnore": {
+  "section": "Collect",
+  "label": "Stinger",
+  "type": "number",
+  "options": [
+   0,
+   31
+  ]
+ },
+ "TreatMatchIgnore": {
+  "section": "Collect",
+  "label": "Treat",
+  "type": "number",
+  "options": [
+   0,
+   31
+  ]
+ },
+ "GlueMatchIgnore": {
+  "section": "Collect",
+  "label": "Glue",
+  "type": "number",
+  "options": [
+   0,
+   31
+  ]
+ },
+ "CloudVialMatchIgnore": {
+  "section": "Collect",
+  "label": "CloudVial",
+  "type": "number",
+  "options": [
+   0,
+   31
+  ]
+ },
+ "SoftWaxMatchIgnore": {
+  "section": "Collect",
+  "label": "SoftWax",
+  "type": "number",
+  "options": [
+   0,
+   31
+  ]
+ },
+ "HardWaxMatchIgnore": {
+  "section": "Collect",
+  "label": "HardWax",
+  "type": "number",
+  "options": [
+   0,
+   31
+  ]
+ },
+ "SwirledWaxMatchIgnore": {
+  "section": "Collect",
+  "label": "SwirledWax",
+  "type": "number",
+  "options": [
+   0,
+   31
+  ]
+ },
+ "NightBellMatchIgnore": {
+  "section": "Collect",
+  "label": "NightBell",
+  "type": "number",
+  "options": [
+   0,
+   31
+  ]
+ },
+ "HoneysuckleMatchIgnore": {
+  "section": "Collect",
+  "label": "Honeysuckle",
+  "type": "number",
+  "options": [
+   0,
+   31
+  ]
+ },
+ "SuperSmoothieMatchIgnore": {
+  "section": "Collect",
+  "label": "SuperSmoothie",
+  "type": "number",
+  "options": [
+   0,
+   31
+  ]
+ },
+ "SmoothDiceMatchIgnore": {
+  "section": "Collect",
+  "label": "SmoothDice",
+  "type": "number",
+  "options": [
+   0,
+   31
+  ]
+ },
+ "NeonberryMatchIgnore": {
+  "section": "Collect",
+  "label": "Neonberry",
+  "type": "number",
+  "options": [
+   0,
+   31
+  ]
+ },
+ "GingerbreadMatchIgnore": {
+  "section": "Collect",
+  "label": "Gingerbread",
+  "type": "number",
+  "options": [
+   0,
+   31
+  ]
+ },
+ "SilverEggMatchIgnore": {
+  "section": "Collect",
+  "label": "SilverEgg",
+  "type": "number",
+  "options": [
+   0,
+   31
+  ]
+ },
+ "GoldEggMatchIgnore": {
+  "section": "Collect",
+  "label": "GoldEgg",
+  "type": "number",
+  "options": [
+   0,
+   31
+  ]
+ },
+ "DiamondEggMatchIgnore": {
+  "section": "Collect",
+  "label": "DiamondEgg",
+  "type": "number",
+  "options": [
+   0,
+   31
+  ]
+ },
+ "AntPassAction": {
+  "section": "Collect",
+  "label": "개미 패스 동작",
+  "type": "choice",
+  "options": [
+   "Pass",
+   "Challenge"
+  ]
+ },
+ "MondoAction": {
+  "section": "Collect",
+  "label": "몬도 칙 동작",
+  "type": "choice",
+  "options": [
+   "Buff",
+   "Kill"
+  ]
+ },
+ "MondoLootDirection": {
+  "section": "Collect",
+  "label": "몬도 칙 보상 방향",
+  "type": "choice",
+  "options": [
+   "Random",
+   "Left",
+   "Right",
+   "Ignore"
+  ]
+ },
+ "StickerPrinterEgg": {
+  "section": "Collect",
+  "label": "프린터 알",
+  "type": "choice",
+  "options": [
+   "Basic",
+   "Silver",
+   "Gold",
+   "Diamond",
+   "Mythic",
+   "Gifted Silver",
+   "Gifted Gold",
+   "Gifted Diamond",
+   "Gifted Mythic",
+   "Star"
+  ]
+ },
+ "MondoSecs": {
+  "section": "Collect",
+  "label": "몬도 대기 (초)",
+  "type": "number",
+  "options": [
+   0,
+   600
+  ]
+ },
+ "StoryQuestCheck": {
+  "section": "Quests",
+  "label": "정규 퀘스트",
+  "type": "bool"
+ },
+ "PolarQuestCheck": {
+  "section": "Quests",
+  "label": "북극곰",
+  "type": "bool"
+ },
+ "BrownQuestCheck": {
+  "section": "Quests",
+  "label": "갈색곰",
+  "type": "bool"
+ },
+ "BlackQuestCheck": {
+  "section": "Quests",
+  "label": "검은곰",
+  "type": "bool"
+ },
+ "BuckoQuestCheck": {
+  "section": "Quests",
+  "label": "벅코 벌",
+  "type": "bool"
+ },
+ "RileyQuestCheck": {
+  "section": "Quests",
+  "label": "라일리 벌",
+  "type": "bool"
+ },
+ "HoneyQuestCheck": {
+  "section": "Quests",
+  "label": "꿀벌",
+  "type": "bool"
+ },
+ "PolarQuestGatherInterruptCheck": {
+  "section": "Quests",
+  "label": "채집 중 북극곰",
+  "type": "bool"
+ },
+ "BuckoQuestGatherInterruptCheck": {
+  "section": "Quests",
+  "label": "채집 중 벅코",
+  "type": "bool"
+ },
+ "RileyQuestGatherInterruptCheck": {
+  "section": "Quests",
+  "label": "채집 중 라일리",
+  "type": "bool"
+ },
+ "QuestGatherMins": {
+  "section": "Quests",
+  "label": "퀘스트 채집 시간 (분)",
+  "type": "number",
+  "options": [
+   1,
+   120
+  ]
+ },
+ "BoostChaserCheck": {
+  "section": "Boost",
+  "label": "부스트 밭 채집",
+  "type": "bool"
+ },
+ "AutoFieldBoostActive": {
+  "section": "Boost",
+  "label": "자동 필드 부스트",
+  "type": "bool"
+ },
+ "AFBDiceEnable": {
+  "section": "Boost",
+  "label": "주사위 사용",
+  "type": "bool"
+ },
+ "AFBGlitterEnable": {
+  "section": "Boost",
+  "label": "글리터 사용",
+  "type": "bool"
+ },
+ "AFBFieldEnable": {
+  "section": "Boost",
+  "label": "필드 부스터 사용",
+  "type": "bool"
+ },
+ "StickerStackCheck": {
+  "section": "Boost",
+  "label": "스티커 스택",
+  "type": "bool"
+ },
+ "FieldBoosterMins": {
+  "section": "Boost",
+  "label": "부스트 채집 (분)",
+  "type": "number",
+  "options": [
+   1,
+   200
+  ]
+ },
+ "AFBDiceLimit": {
+  "section": "Boost",
+  "label": "주사위 최대 사용량",
+  "type": "number",
+  "options": [
+   1,
+   200
+  ]
+ },
+ "AFBGlitterLimit": {
+  "section": "Boost",
+  "label": "글리터 최대 사용량",
+  "type": "number",
+  "options": [
+   1,
+   200
+  ]
+ },
+ "FieldBooster1": {
+  "section": "Boost",
+  "label": "부스터 1",
+  "type": "choice",
+  "options": [
+   "None",
+   "Blue",
+   "Red",
+   "Mountain"
+  ]
+ },
+ "FieldBooster2": {
+  "section": "Boost",
+  "label": "부스터 2",
+  "type": "choice",
+  "options": [
+   "None",
+   "Blue",
+   "Red",
+   "Mountain"
+  ]
+ },
+ "FieldBooster3": {
+  "section": "Boost",
+  "label": "부스터 3",
+  "type": "choice",
+  "options": [
+   "None",
+   "Blue",
+   "Red",
+   "Mountain"
+  ]
+ },
+ "AFBDiceHotbar": {
+  "section": "Boost",
+  "label": "주사위 슬롯",
+  "type": "choice",
+  "options": [
+   "None",
+   "2",
+   "3",
+   "4",
+   "5",
+   "6",
+   "7"
+  ]
+ },
+ "AFBGlitterHotbar": {
+  "section": "Boost",
+  "label": "글리터 슬롯",
+  "type": "choice",
+  "options": [
+   "None",
+   "2",
+   "3",
+   "4",
+   "5",
+   "6",
+   "7"
+  ]
+ },
+ "PlanterMode": {
+  "section": "Planters",
+  "label": "화분 관리 모드",
+  "type": "choice",
+  "options": [
+   "0",
+   "1",
+   "2"
+  ]
+ },
+ "MaxAllowedPlanters": {
+  "section": "Planters",
+  "label": "최대 활성 화분",
+  "type": "number",
+  "options": [
+   1,
+   3
+  ]
+ },
+ "HarvestInterval": {
+  "section": "Planters",
+  "label": "수확 간격 (시간)",
+  "type": "number",
+  "options": [
+   1,
+   48
+  ]
+ },
+ "AutomaticHarvestInterval": {
+  "section": "Planters",
+  "label": "자동 수확 주기",
+  "type": "bool"
+ },
+ "HarvestFullGrown": {
+  "section": "Planters",
+  "label": "완전히 자라면 수확",
+  "type": "bool"
+ },
+ "GotoPlanterField": {
+  "section": "Planters",
+  "label": "화분 밭 이동",
+  "type": "bool"
+ },
+ "GatherPlanterLoot": {
+  "section": "Planters",
+  "label": "화분 보상 줍기",
+  "type": "bool"
+ },
+ "PlasticPlanterCheck": {
+  "section": "Planters",
+  "label": "플라스틱",
+  "type": "bool"
+ },
+ "CandyPlanterCheck": {
+  "section": "Planters",
+  "label": "캔디",
+  "type": "bool"
+ },
+ "BlueClayPlanterCheck": {
+  "section": "Planters",
+  "label": "파란 점토",
+  "type": "bool"
+ },
+ "RedClayPlanterCheck": {
+  "section": "Planters",
+  "label": "빨간 점토",
+  "type": "bool"
+ },
+ "TackyPlanterCheck": {
+  "section": "Planters",
+  "label": "끈적이",
+  "type": "bool"
+ },
+ "PesticidePlanterCheck": {
+  "section": "Planters",
+  "label": "살충제",
+  "type": "bool"
+ },
+ "HeatTreatedPlanterCheck": {
+  "section": "Planters",
+  "label": "열처리",
+  "type": "bool"
+ },
+ "HydroponicPlanterCheck": {
+  "section": "Planters",
+  "label": "수경재배",
+  "type": "bool"
+ },
+ "PetalPlanterCheck": {
+  "section": "Planters",
+  "label": "꽃잎",
+  "type": "bool"
+ },
+ "PaperPlanterCheck": {
+  "section": "Planters",
+  "label": "종이",
+  "type": "bool"
+ },
+ "TicketPlanterCheck": {
+  "section": "Planters",
+  "label": "티켓",
+  "type": "bool"
+ },
+ "PlanterOfPlentyCheck": {
+  "section": "Planters",
+  "label": "풍요의 화분",
+  "type": "bool"
+ },
+ "n1priority": {
+  "section": "Planters",
+  "label": "넥타르 우선순위 1",
+  "type": "choice",
+  "options": [
+   "Comforting",
+   "Motivating",
+   "Satisfying",
+   "Refreshing",
+   "Invigorating"
+  ]
+ },
+ "n1minPercent": {
+  "section": "Planters",
+  "label": "넥타르 최소 유지량 1 (%)",
+  "type": "number",
+  "options": [
+   0,
+   100
+  ]
+ },
+ "n2priority": {
+  "section": "Planters",
+  "label": "넥타르 우선순위 2",
+  "type": "choice",
+  "options": [
+   "Comforting",
+   "Motivating",
+   "Satisfying",
+   "Refreshing",
+   "Invigorating"
+  ]
+ },
+ "n2minPercent": {
+  "section": "Planters",
+  "label": "넥타르 최소 유지량 2 (%)",
+  "type": "number",
+  "options": [
+   0,
+   100
+  ]
+ },
+ "n3priority": {
+  "section": "Planters",
+  "label": "넥타르 우선순위 3",
+  "type": "choice",
+  "options": [
+   "Comforting",
+   "Motivating",
+   "Satisfying",
+   "Refreshing",
+   "Invigorating"
+  ]
+ },
+ "n3minPercent": {
+  "section": "Planters",
+  "label": "넥타르 최소 유지량 3 (%)",
+  "type": "number",
+  "options": [
+   0,
+   100
+  ]
+ },
+ "n4priority": {
+  "section": "Planters",
+  "label": "넥타르 우선순위 4",
+  "type": "choice",
+  "options": [
+   "Comforting",
+   "Motivating",
+   "Satisfying",
+   "Refreshing",
+   "Invigorating"
+  ]
+ },
+ "n4minPercent": {
+  "section": "Planters",
+  "label": "넥타르 최소 유지량 4 (%)",
+  "type": "number",
+  "options": [
+   0,
+   100
+  ]
+ },
+ "n5priority": {
+  "section": "Planters",
+  "label": "넥타르 우선순위 5",
+  "type": "choice",
+  "options": [
+   "Comforting",
+   "Motivating",
+   "Satisfying",
+   "Refreshing",
+   "Invigorating"
+  ]
+ },
+ "n5minPercent": {
+  "section": "Planters",
+  "label": "넥타르 최소 유지량 5 (%)",
+  "type": "number",
+  "options": [
+   0,
+   100
+  ]
+ },
+ "BlenderCheck": {
+  "section": "Blender",
+  "label": "블렌더 사용",
+  "type": "bool"
+ },
+ "BlenderItem1": {
+  "section": "Blender",
+  "label": "슬롯 1 제작품",
+  "type": "choice",
+  "options": [
+   "None",
+   "RedExtract",
+   "BlueExtract",
+   "Enzymes",
+   "Oil",
+   "Glue",
+   "Glitter",
+   "StarJelly",
+   "Gumdrops",
+   "TropicalDrink",
+   "PurplePotion",
+   "MoonCharms",
+   "SuperSmoothie",
+   "SoftWax",
+   "HardWax",
+   "SwirledWax",
+   "CausticWax",
+   "Turpentine",
+   "FieldDice",
+   "SmoothDice",
+   "LoadedDice"
+  ]
+ },
+ "BlenderAmount1": {
+  "section": "Blender",
+  "label": "슬롯 1 수량",
+  "type": "number",
+  "options": [
+   0,
+   999
+  ]
+ },
+ "BlenderIndex1": {
+  "section": "Blender",
+  "label": "슬롯 1 반복 횟수",
+  "type": "repeat",
+  "options": [
+   1,
+   999
+  ]
+ },
+ "BlenderItem2": {
+  "section": "Blender",
+  "label": "슬롯 2 제작품",
+  "type": "choice",
+  "options": [
+   "None",
+   "RedExtract",
+   "BlueExtract",
+   "Enzymes",
+   "Oil",
+   "Glue",
+   "Glitter",
+   "StarJelly",
+   "Gumdrops",
+   "TropicalDrink",
+   "PurplePotion",
+   "MoonCharms",
+   "SuperSmoothie",
+   "SoftWax",
+   "HardWax",
+   "SwirledWax",
+   "CausticWax",
+   "Turpentine",
+   "FieldDice",
+   "SmoothDice",
+   "LoadedDice"
+  ]
+ },
+ "BlenderAmount2": {
+  "section": "Blender",
+  "label": "슬롯 2 수량",
+  "type": "number",
+  "options": [
+   0,
+   999
+  ]
+ },
+ "BlenderIndex2": {
+  "section": "Blender",
+  "label": "슬롯 2 반복 횟수",
+  "type": "repeat",
+  "options": [
+   1,
+   999
+  ]
+ },
+ "BlenderItem3": {
+  "section": "Blender",
+  "label": "슬롯 3 제작품",
+  "type": "choice",
+  "options": [
+   "None",
+   "RedExtract",
+   "BlueExtract",
+   "Enzymes",
+   "Oil",
+   "Glue",
+   "Glitter",
+   "StarJelly",
+   "Gumdrops",
+   "TropicalDrink",
+   "PurplePotion",
+   "MoonCharms",
+   "SuperSmoothie",
+   "SoftWax",
+   "HardWax",
+   "SwirledWax",
+   "CausticWax",
+   "Turpentine",
+   "FieldDice",
+   "SmoothDice",
+   "LoadedDice"
+  ]
+ },
+ "BlenderAmount3": {
+  "section": "Blender",
+  "label": "슬롯 3 수량",
+  "type": "number",
+  "options": [
+   0,
+   999
+  ]
+ },
+ "BlenderIndex3": {
+  "section": "Blender",
+  "label": "슬롯 3 반복 횟수",
+  "type": "repeat",
+  "options": [
+   1,
+   999
+  ]
+ },
+ "MSlot1Cycle1Planter": {
+  "section": "Slot 1",
+  "label": "1차 화분",
+  "type": "choice",
+  "options": [
+   "",
+   "None",
+   "PlasticPlanter",
+   "CandyPlanter",
+   "BlueClayPlanter",
+   "RedClayPlanter",
+   "TackyPlanter",
+   "PesticidePlanter",
+   "HeatTreatedPlanter",
+   "HydroponicPlanter",
+   "PetalPlanter",
+   "PlanterOfPlenty",
+   "PaperPlanter",
+   "TicketPlanter"
+  ],
+  "file": "manual"
+ },
+ "MSlot1Cycle1Field": {
+  "section": "Slot 1",
+  "label": "1차 밭",
+  "type": "choice",
+  "options": [
+   "",
+   "None",
+   "Sunflower",
+   "Dandelion",
+   "Mushroom",
+   "Blue Flower",
+   "Clover",
+   "Spider",
+   "Bamboo",
+   "Strawberry",
+   "Pineapple",
+   "Stump",
+   "Cactus",
+   "Pumpkin",
+   "Rose",
+   "Pine Tree",
+   "Mountain Top",
+   "Coconut",
+   "Pepper"
+  ],
+  "file": "manual"
+ },
+ "MSlot1Cycle1Glitter": {
+  "section": "Slot 1",
+  "label": "1차 글리터",
+  "type": "bool",
+  "file": "manual"
+ },
+ "MSlot1Cycle1AutoFull": {
+  "section": "Slot 1",
+  "label": "1차 수확",
+  "type": "choice",
+  "options": [
+   "Full",
+   "Timed"
+  ],
+  "file": "manual"
+ },
+ "MSlot1Cycle2Planter": {
+  "section": "Slot 1",
+  "label": "2차 화분",
+  "type": "choice",
+  "options": [
+   "",
+   "None",
+   "PlasticPlanter",
+   "CandyPlanter",
+   "BlueClayPlanter",
+   "RedClayPlanter",
+   "TackyPlanter",
+   "PesticidePlanter",
+   "HeatTreatedPlanter",
+   "HydroponicPlanter",
+   "PetalPlanter",
+   "PlanterOfPlenty",
+   "PaperPlanter",
+   "TicketPlanter"
+  ],
+  "file": "manual"
+ },
+ "MSlot1Cycle2Field": {
+  "section": "Slot 1",
+  "label": "2차 밭",
+  "type": "choice",
+  "options": [
+   "",
+   "None",
+   "Sunflower",
+   "Dandelion",
+   "Mushroom",
+   "Blue Flower",
+   "Clover",
+   "Spider",
+   "Bamboo",
+   "Strawberry",
+   "Pineapple",
+   "Stump",
+   "Cactus",
+   "Pumpkin",
+   "Rose",
+   "Pine Tree",
+   "Mountain Top",
+   "Coconut",
+   "Pepper"
+  ],
+  "file": "manual"
+ },
+ "MSlot1Cycle2Glitter": {
+  "section": "Slot 1",
+  "label": "2차 글리터",
+  "type": "bool",
+  "file": "manual"
+ },
+ "MSlot1Cycle2AutoFull": {
+  "section": "Slot 1",
+  "label": "2차 수확",
+  "type": "choice",
+  "options": [
+   "Full",
+   "Timed"
+  ],
+  "file": "manual"
+ },
+ "MSlot1Cycle3Planter": {
+  "section": "Slot 1",
+  "label": "3차 화분",
+  "type": "choice",
+  "options": [
+   "",
+   "None",
+   "PlasticPlanter",
+   "CandyPlanter",
+   "BlueClayPlanter",
+   "RedClayPlanter",
+   "TackyPlanter",
+   "PesticidePlanter",
+   "HeatTreatedPlanter",
+   "HydroponicPlanter",
+   "PetalPlanter",
+   "PlanterOfPlenty",
+   "PaperPlanter",
+   "TicketPlanter"
+  ],
+  "file": "manual"
+ },
+ "MSlot1Cycle3Field": {
+  "section": "Slot 1",
+  "label": "3차 밭",
+  "type": "choice",
+  "options": [
+   "",
+   "None",
+   "Sunflower",
+   "Dandelion",
+   "Mushroom",
+   "Blue Flower",
+   "Clover",
+   "Spider",
+   "Bamboo",
+   "Strawberry",
+   "Pineapple",
+   "Stump",
+   "Cactus",
+   "Pumpkin",
+   "Rose",
+   "Pine Tree",
+   "Mountain Top",
+   "Coconut",
+   "Pepper"
+  ],
+  "file": "manual"
+ },
+ "MSlot1Cycle3Glitter": {
+  "section": "Slot 1",
+  "label": "3차 글리터",
+  "type": "bool",
+  "file": "manual"
+ },
+ "MSlot1Cycle3AutoFull": {
+  "section": "Slot 1",
+  "label": "3차 수확",
+  "type": "choice",
+  "options": [
+   "Full",
+   "Timed"
+  ],
+  "file": "manual"
+ },
+ "MSlot1Cycle4Planter": {
+  "section": "Slot 1",
+  "label": "4차 화분",
+  "type": "choice",
+  "options": [
+   "",
+   "None",
+   "PlasticPlanter",
+   "CandyPlanter",
+   "BlueClayPlanter",
+   "RedClayPlanter",
+   "TackyPlanter",
+   "PesticidePlanter",
+   "HeatTreatedPlanter",
+   "HydroponicPlanter",
+   "PetalPlanter",
+   "PlanterOfPlenty",
+   "PaperPlanter",
+   "TicketPlanter"
+  ],
+  "file": "manual"
+ },
+ "MSlot1Cycle4Field": {
+  "section": "Slot 1",
+  "label": "4차 밭",
+  "type": "choice",
+  "options": [
+   "",
+   "None",
+   "Sunflower",
+   "Dandelion",
+   "Mushroom",
+   "Blue Flower",
+   "Clover",
+   "Spider",
+   "Bamboo",
+   "Strawberry",
+   "Pineapple",
+   "Stump",
+   "Cactus",
+   "Pumpkin",
+   "Rose",
+   "Pine Tree",
+   "Mountain Top",
+   "Coconut",
+   "Pepper"
+  ],
+  "file": "manual"
+ },
+ "MSlot1Cycle4Glitter": {
+  "section": "Slot 1",
+  "label": "4차 글리터",
+  "type": "bool",
+  "file": "manual"
+ },
+ "MSlot1Cycle4AutoFull": {
+  "section": "Slot 1",
+  "label": "4차 수확",
+  "type": "choice",
+  "options": [
+   "Full",
+   "Timed"
+  ],
+  "file": "manual"
+ },
+ "MSlot1Cycle5Planter": {
+  "section": "Slot 1",
+  "label": "5차 화분",
+  "type": "choice",
+  "options": [
+   "",
+   "None",
+   "PlasticPlanter",
+   "CandyPlanter",
+   "BlueClayPlanter",
+   "RedClayPlanter",
+   "TackyPlanter",
+   "PesticidePlanter",
+   "HeatTreatedPlanter",
+   "HydroponicPlanter",
+   "PetalPlanter",
+   "PlanterOfPlenty",
+   "PaperPlanter",
+   "TicketPlanter"
+  ],
+  "file": "manual"
+ },
+ "MSlot1Cycle5Field": {
+  "section": "Slot 1",
+  "label": "5차 밭",
+  "type": "choice",
+  "options": [
+   "",
+   "None",
+   "Sunflower",
+   "Dandelion",
+   "Mushroom",
+   "Blue Flower",
+   "Clover",
+   "Spider",
+   "Bamboo",
+   "Strawberry",
+   "Pineapple",
+   "Stump",
+   "Cactus",
+   "Pumpkin",
+   "Rose",
+   "Pine Tree",
+   "Mountain Top",
+   "Coconut",
+   "Pepper"
+  ],
+  "file": "manual"
+ },
+ "MSlot1Cycle5Glitter": {
+  "section": "Slot 1",
+  "label": "5차 글리터",
+  "type": "bool",
+  "file": "manual"
+ },
+ "MSlot1Cycle5AutoFull": {
+  "section": "Slot 1",
+  "label": "5차 수확",
+  "type": "choice",
+  "options": [
+   "Full",
+   "Timed"
+  ],
+  "file": "manual"
+ },
+ "MSlot1Cycle6Planter": {
+  "section": "Slot 1",
+  "label": "6차 화분",
+  "type": "choice",
+  "options": [
+   "",
+   "None",
+   "PlasticPlanter",
+   "CandyPlanter",
+   "BlueClayPlanter",
+   "RedClayPlanter",
+   "TackyPlanter",
+   "PesticidePlanter",
+   "HeatTreatedPlanter",
+   "HydroponicPlanter",
+   "PetalPlanter",
+   "PlanterOfPlenty",
+   "PaperPlanter",
+   "TicketPlanter"
+  ],
+  "file": "manual"
+ },
+ "MSlot1Cycle6Field": {
+  "section": "Slot 1",
+  "label": "6차 밭",
+  "type": "choice",
+  "options": [
+   "",
+   "None",
+   "Sunflower",
+   "Dandelion",
+   "Mushroom",
+   "Blue Flower",
+   "Clover",
+   "Spider",
+   "Bamboo",
+   "Strawberry",
+   "Pineapple",
+   "Stump",
+   "Cactus",
+   "Pumpkin",
+   "Rose",
+   "Pine Tree",
+   "Mountain Top",
+   "Coconut",
+   "Pepper"
+  ],
+  "file": "manual"
+ },
+ "MSlot1Cycle6Glitter": {
+  "section": "Slot 1",
+  "label": "6차 글리터",
+  "type": "bool",
+  "file": "manual"
+ },
+ "MSlot1Cycle6AutoFull": {
+  "section": "Slot 1",
+  "label": "6차 수확",
+  "type": "choice",
+  "options": [
+   "Full",
+   "Timed"
+  ],
+  "file": "manual"
+ },
+ "MSlot1Cycle7Planter": {
+  "section": "Slot 1",
+  "label": "7차 화분",
+  "type": "choice",
+  "options": [
+   "",
+   "None",
+   "PlasticPlanter",
+   "CandyPlanter",
+   "BlueClayPlanter",
+   "RedClayPlanter",
+   "TackyPlanter",
+   "PesticidePlanter",
+   "HeatTreatedPlanter",
+   "HydroponicPlanter",
+   "PetalPlanter",
+   "PlanterOfPlenty",
+   "PaperPlanter",
+   "TicketPlanter"
+  ],
+  "file": "manual"
+ },
+ "MSlot1Cycle7Field": {
+  "section": "Slot 1",
+  "label": "7차 밭",
+  "type": "choice",
+  "options": [
+   "",
+   "None",
+   "Sunflower",
+   "Dandelion",
+   "Mushroom",
+   "Blue Flower",
+   "Clover",
+   "Spider",
+   "Bamboo",
+   "Strawberry",
+   "Pineapple",
+   "Stump",
+   "Cactus",
+   "Pumpkin",
+   "Rose",
+   "Pine Tree",
+   "Mountain Top",
+   "Coconut",
+   "Pepper"
+  ],
+  "file": "manual"
+ },
+ "MSlot1Cycle7Glitter": {
+  "section": "Slot 1",
+  "label": "7차 글리터",
+  "type": "bool",
+  "file": "manual"
+ },
+ "MSlot1Cycle7AutoFull": {
+  "section": "Slot 1",
+  "label": "7차 수확",
+  "type": "choice",
+  "options": [
+   "Full",
+   "Timed"
+  ],
+  "file": "manual"
+ },
+ "MSlot1Cycle8Planter": {
+  "section": "Slot 1",
+  "label": "8차 화분",
+  "type": "choice",
+  "options": [
+   "",
+   "None",
+   "PlasticPlanter",
+   "CandyPlanter",
+   "BlueClayPlanter",
+   "RedClayPlanter",
+   "TackyPlanter",
+   "PesticidePlanter",
+   "HeatTreatedPlanter",
+   "HydroponicPlanter",
+   "PetalPlanter",
+   "PlanterOfPlenty",
+   "PaperPlanter",
+   "TicketPlanter"
+  ],
+  "file": "manual"
+ },
+ "MSlot1Cycle8Field": {
+  "section": "Slot 1",
+  "label": "8차 밭",
+  "type": "choice",
+  "options": [
+   "",
+   "None",
+   "Sunflower",
+   "Dandelion",
+   "Mushroom",
+   "Blue Flower",
+   "Clover",
+   "Spider",
+   "Bamboo",
+   "Strawberry",
+   "Pineapple",
+   "Stump",
+   "Cactus",
+   "Pumpkin",
+   "Rose",
+   "Pine Tree",
+   "Mountain Top",
+   "Coconut",
+   "Pepper"
+  ],
+  "file": "manual"
+ },
+ "MSlot1Cycle8Glitter": {
+  "section": "Slot 1",
+  "label": "8차 글리터",
+  "type": "bool",
+  "file": "manual"
+ },
+ "MSlot1Cycle8AutoFull": {
+  "section": "Slot 1",
+  "label": "8차 수확",
+  "type": "choice",
+  "options": [
+   "Full",
+   "Timed"
+  ],
+  "file": "manual"
+ },
+ "MSlot1Cycle9Planter": {
+  "section": "Slot 1",
+  "label": "9차 화분",
+  "type": "choice",
+  "options": [
+   "",
+   "None",
+   "PlasticPlanter",
+   "CandyPlanter",
+   "BlueClayPlanter",
+   "RedClayPlanter",
+   "TackyPlanter",
+   "PesticidePlanter",
+   "HeatTreatedPlanter",
+   "HydroponicPlanter",
+   "PetalPlanter",
+   "PlanterOfPlenty",
+   "PaperPlanter",
+   "TicketPlanter"
+  ],
+  "file": "manual"
+ },
+ "MSlot1Cycle9Field": {
+  "section": "Slot 1",
+  "label": "9차 밭",
+  "type": "choice",
+  "options": [
+   "",
+   "None",
+   "Sunflower",
+   "Dandelion",
+   "Mushroom",
+   "Blue Flower",
+   "Clover",
+   "Spider",
+   "Bamboo",
+   "Strawberry",
+   "Pineapple",
+   "Stump",
+   "Cactus",
+   "Pumpkin",
+   "Rose",
+   "Pine Tree",
+   "Mountain Top",
+   "Coconut",
+   "Pepper"
+  ],
+  "file": "manual"
+ },
+ "MSlot1Cycle9Glitter": {
+  "section": "Slot 1",
+  "label": "9차 글리터",
+  "type": "bool",
+  "file": "manual"
+ },
+ "MSlot1Cycle9AutoFull": {
+  "section": "Slot 1",
+  "label": "9차 수확",
+  "type": "choice",
+  "options": [
+   "Full",
+   "Timed"
+  ],
+  "file": "manual"
+ },
+ "MSlot2Cycle1Planter": {
+  "section": "Slot 2",
+  "label": "1차 화분",
+  "type": "choice",
+  "options": [
+   "",
+   "None",
+   "PlasticPlanter",
+   "CandyPlanter",
+   "BlueClayPlanter",
+   "RedClayPlanter",
+   "TackyPlanter",
+   "PesticidePlanter",
+   "HeatTreatedPlanter",
+   "HydroponicPlanter",
+   "PetalPlanter",
+   "PlanterOfPlenty",
+   "PaperPlanter",
+   "TicketPlanter"
+  ],
+  "file": "manual"
+ },
+ "MSlot2Cycle1Field": {
+  "section": "Slot 2",
+  "label": "1차 밭",
+  "type": "choice",
+  "options": [
+   "",
+   "None",
+   "Sunflower",
+   "Dandelion",
+   "Mushroom",
+   "Blue Flower",
+   "Clover",
+   "Spider",
+   "Bamboo",
+   "Strawberry",
+   "Pineapple",
+   "Stump",
+   "Cactus",
+   "Pumpkin",
+   "Rose",
+   "Pine Tree",
+   "Mountain Top",
+   "Coconut",
+   "Pepper"
+  ],
+  "file": "manual"
+ },
+ "MSlot2Cycle1Glitter": {
+  "section": "Slot 2",
+  "label": "1차 글리터",
+  "type": "bool",
+  "file": "manual"
+ },
+ "MSlot2Cycle1AutoFull": {
+  "section": "Slot 2",
+  "label": "1차 수확",
+  "type": "choice",
+  "options": [
+   "Full",
+   "Timed"
+  ],
+  "file": "manual"
+ },
+ "MSlot2Cycle2Planter": {
+  "section": "Slot 2",
+  "label": "2차 화분",
+  "type": "choice",
+  "options": [
+   "",
+   "None",
+   "PlasticPlanter",
+   "CandyPlanter",
+   "BlueClayPlanter",
+   "RedClayPlanter",
+   "TackyPlanter",
+   "PesticidePlanter",
+   "HeatTreatedPlanter",
+   "HydroponicPlanter",
+   "PetalPlanter",
+   "PlanterOfPlenty",
+   "PaperPlanter",
+   "TicketPlanter"
+  ],
+  "file": "manual"
+ },
+ "MSlot2Cycle2Field": {
+  "section": "Slot 2",
+  "label": "2차 밭",
+  "type": "choice",
+  "options": [
+   "",
+   "None",
+   "Sunflower",
+   "Dandelion",
+   "Mushroom",
+   "Blue Flower",
+   "Clover",
+   "Spider",
+   "Bamboo",
+   "Strawberry",
+   "Pineapple",
+   "Stump",
+   "Cactus",
+   "Pumpkin",
+   "Rose",
+   "Pine Tree",
+   "Mountain Top",
+   "Coconut",
+   "Pepper"
+  ],
+  "file": "manual"
+ },
+ "MSlot2Cycle2Glitter": {
+  "section": "Slot 2",
+  "label": "2차 글리터",
+  "type": "bool",
+  "file": "manual"
+ },
+ "MSlot2Cycle2AutoFull": {
+  "section": "Slot 2",
+  "label": "2차 수확",
+  "type": "choice",
+  "options": [
+   "Full",
+   "Timed"
+  ],
+  "file": "manual"
+ },
+ "MSlot2Cycle3Planter": {
+  "section": "Slot 2",
+  "label": "3차 화분",
+  "type": "choice",
+  "options": [
+   "",
+   "None",
+   "PlasticPlanter",
+   "CandyPlanter",
+   "BlueClayPlanter",
+   "RedClayPlanter",
+   "TackyPlanter",
+   "PesticidePlanter",
+   "HeatTreatedPlanter",
+   "HydroponicPlanter",
+   "PetalPlanter",
+   "PlanterOfPlenty",
+   "PaperPlanter",
+   "TicketPlanter"
+  ],
+  "file": "manual"
+ },
+ "MSlot2Cycle3Field": {
+  "section": "Slot 2",
+  "label": "3차 밭",
+  "type": "choice",
+  "options": [
+   "",
+   "None",
+   "Sunflower",
+   "Dandelion",
+   "Mushroom",
+   "Blue Flower",
+   "Clover",
+   "Spider",
+   "Bamboo",
+   "Strawberry",
+   "Pineapple",
+   "Stump",
+   "Cactus",
+   "Pumpkin",
+   "Rose",
+   "Pine Tree",
+   "Mountain Top",
+   "Coconut",
+   "Pepper"
+  ],
+  "file": "manual"
+ },
+ "MSlot2Cycle3Glitter": {
+  "section": "Slot 2",
+  "label": "3차 글리터",
+  "type": "bool",
+  "file": "manual"
+ },
+ "MSlot2Cycle3AutoFull": {
+  "section": "Slot 2",
+  "label": "3차 수확",
+  "type": "choice",
+  "options": [
+   "Full",
+   "Timed"
+  ],
+  "file": "manual"
+ },
+ "MSlot2Cycle4Planter": {
+  "section": "Slot 2",
+  "label": "4차 화분",
+  "type": "choice",
+  "options": [
+   "",
+   "None",
+   "PlasticPlanter",
+   "CandyPlanter",
+   "BlueClayPlanter",
+   "RedClayPlanter",
+   "TackyPlanter",
+   "PesticidePlanter",
+   "HeatTreatedPlanter",
+   "HydroponicPlanter",
+   "PetalPlanter",
+   "PlanterOfPlenty",
+   "PaperPlanter",
+   "TicketPlanter"
+  ],
+  "file": "manual"
+ },
+ "MSlot2Cycle4Field": {
+  "section": "Slot 2",
+  "label": "4차 밭",
+  "type": "choice",
+  "options": [
+   "",
+   "None",
+   "Sunflower",
+   "Dandelion",
+   "Mushroom",
+   "Blue Flower",
+   "Clover",
+   "Spider",
+   "Bamboo",
+   "Strawberry",
+   "Pineapple",
+   "Stump",
+   "Cactus",
+   "Pumpkin",
+   "Rose",
+   "Pine Tree",
+   "Mountain Top",
+   "Coconut",
+   "Pepper"
+  ],
+  "file": "manual"
+ },
+ "MSlot2Cycle4Glitter": {
+  "section": "Slot 2",
+  "label": "4차 글리터",
+  "type": "bool",
+  "file": "manual"
+ },
+ "MSlot2Cycle4AutoFull": {
+  "section": "Slot 2",
+  "label": "4차 수확",
+  "type": "choice",
+  "options": [
+   "Full",
+   "Timed"
+  ],
+  "file": "manual"
+ },
+ "MSlot2Cycle5Planter": {
+  "section": "Slot 2",
+  "label": "5차 화분",
+  "type": "choice",
+  "options": [
+   "",
+   "None",
+   "PlasticPlanter",
+   "CandyPlanter",
+   "BlueClayPlanter",
+   "RedClayPlanter",
+   "TackyPlanter",
+   "PesticidePlanter",
+   "HeatTreatedPlanter",
+   "HydroponicPlanter",
+   "PetalPlanter",
+   "PlanterOfPlenty",
+   "PaperPlanter",
+   "TicketPlanter"
+  ],
+  "file": "manual"
+ },
+ "MSlot2Cycle5Field": {
+  "section": "Slot 2",
+  "label": "5차 밭",
+  "type": "choice",
+  "options": [
+   "",
+   "None",
+   "Sunflower",
+   "Dandelion",
+   "Mushroom",
+   "Blue Flower",
+   "Clover",
+   "Spider",
+   "Bamboo",
+   "Strawberry",
+   "Pineapple",
+   "Stump",
+   "Cactus",
+   "Pumpkin",
+   "Rose",
+   "Pine Tree",
+   "Mountain Top",
+   "Coconut",
+   "Pepper"
+  ],
+  "file": "manual"
+ },
+ "MSlot2Cycle5Glitter": {
+  "section": "Slot 2",
+  "label": "5차 글리터",
+  "type": "bool",
+  "file": "manual"
+ },
+ "MSlot2Cycle5AutoFull": {
+  "section": "Slot 2",
+  "label": "5차 수확",
+  "type": "choice",
+  "options": [
+   "Full",
+   "Timed"
+  ],
+  "file": "manual"
+ },
+ "MSlot2Cycle6Planter": {
+  "section": "Slot 2",
+  "label": "6차 화분",
+  "type": "choice",
+  "options": [
+   "",
+   "None",
+   "PlasticPlanter",
+   "CandyPlanter",
+   "BlueClayPlanter",
+   "RedClayPlanter",
+   "TackyPlanter",
+   "PesticidePlanter",
+   "HeatTreatedPlanter",
+   "HydroponicPlanter",
+   "PetalPlanter",
+   "PlanterOfPlenty",
+   "PaperPlanter",
+   "TicketPlanter"
+  ],
+  "file": "manual"
+ },
+ "MSlot2Cycle6Field": {
+  "section": "Slot 2",
+  "label": "6차 밭",
+  "type": "choice",
+  "options": [
+   "",
+   "None",
+   "Sunflower",
+   "Dandelion",
+   "Mushroom",
+   "Blue Flower",
+   "Clover",
+   "Spider",
+   "Bamboo",
+   "Strawberry",
+   "Pineapple",
+   "Stump",
+   "Cactus",
+   "Pumpkin",
+   "Rose",
+   "Pine Tree",
+   "Mountain Top",
+   "Coconut",
+   "Pepper"
+  ],
+  "file": "manual"
+ },
+ "MSlot2Cycle6Glitter": {
+  "section": "Slot 2",
+  "label": "6차 글리터",
+  "type": "bool",
+  "file": "manual"
+ },
+ "MSlot2Cycle6AutoFull": {
+  "section": "Slot 2",
+  "label": "6차 수확",
+  "type": "choice",
+  "options": [
+   "Full",
+   "Timed"
+  ],
+  "file": "manual"
+ },
+ "MSlot2Cycle7Planter": {
+  "section": "Slot 2",
+  "label": "7차 화분",
+  "type": "choice",
+  "options": [
+   "",
+   "None",
+   "PlasticPlanter",
+   "CandyPlanter",
+   "BlueClayPlanter",
+   "RedClayPlanter",
+   "TackyPlanter",
+   "PesticidePlanter",
+   "HeatTreatedPlanter",
+   "HydroponicPlanter",
+   "PetalPlanter",
+   "PlanterOfPlenty",
+   "PaperPlanter",
+   "TicketPlanter"
+  ],
+  "file": "manual"
+ },
+ "MSlot2Cycle7Field": {
+  "section": "Slot 2",
+  "label": "7차 밭",
+  "type": "choice",
+  "options": [
+   "",
+   "None",
+   "Sunflower",
+   "Dandelion",
+   "Mushroom",
+   "Blue Flower",
+   "Clover",
+   "Spider",
+   "Bamboo",
+   "Strawberry",
+   "Pineapple",
+   "Stump",
+   "Cactus",
+   "Pumpkin",
+   "Rose",
+   "Pine Tree",
+   "Mountain Top",
+   "Coconut",
+   "Pepper"
+  ],
+  "file": "manual"
+ },
+ "MSlot2Cycle7Glitter": {
+  "section": "Slot 2",
+  "label": "7차 글리터",
+  "type": "bool",
+  "file": "manual"
+ },
+ "MSlot2Cycle7AutoFull": {
+  "section": "Slot 2",
+  "label": "7차 수확",
+  "type": "choice",
+  "options": [
+   "Full",
+   "Timed"
+  ],
+  "file": "manual"
+ },
+ "MSlot2Cycle8Planter": {
+  "section": "Slot 2",
+  "label": "8차 화분",
+  "type": "choice",
+  "options": [
+   "",
+   "None",
+   "PlasticPlanter",
+   "CandyPlanter",
+   "BlueClayPlanter",
+   "RedClayPlanter",
+   "TackyPlanter",
+   "PesticidePlanter",
+   "HeatTreatedPlanter",
+   "HydroponicPlanter",
+   "PetalPlanter",
+   "PlanterOfPlenty",
+   "PaperPlanter",
+   "TicketPlanter"
+  ],
+  "file": "manual"
+ },
+ "MSlot2Cycle8Field": {
+  "section": "Slot 2",
+  "label": "8차 밭",
+  "type": "choice",
+  "options": [
+   "",
+   "None",
+   "Sunflower",
+   "Dandelion",
+   "Mushroom",
+   "Blue Flower",
+   "Clover",
+   "Spider",
+   "Bamboo",
+   "Strawberry",
+   "Pineapple",
+   "Stump",
+   "Cactus",
+   "Pumpkin",
+   "Rose",
+   "Pine Tree",
+   "Mountain Top",
+   "Coconut",
+   "Pepper"
+  ],
+  "file": "manual"
+ },
+ "MSlot2Cycle8Glitter": {
+  "section": "Slot 2",
+  "label": "8차 글리터",
+  "type": "bool",
+  "file": "manual"
+ },
+ "MSlot2Cycle8AutoFull": {
+  "section": "Slot 2",
+  "label": "8차 수확",
+  "type": "choice",
+  "options": [
+   "Full",
+   "Timed"
+  ],
+  "file": "manual"
+ },
+ "MSlot2Cycle9Planter": {
+  "section": "Slot 2",
+  "label": "9차 화분",
+  "type": "choice",
+  "options": [
+   "",
+   "None",
+   "PlasticPlanter",
+   "CandyPlanter",
+   "BlueClayPlanter",
+   "RedClayPlanter",
+   "TackyPlanter",
+   "PesticidePlanter",
+   "HeatTreatedPlanter",
+   "HydroponicPlanter",
+   "PetalPlanter",
+   "PlanterOfPlenty",
+   "PaperPlanter",
+   "TicketPlanter"
+  ],
+  "file": "manual"
+ },
+ "MSlot2Cycle9Field": {
+  "section": "Slot 2",
+  "label": "9차 밭",
+  "type": "choice",
+  "options": [
+   "",
+   "None",
+   "Sunflower",
+   "Dandelion",
+   "Mushroom",
+   "Blue Flower",
+   "Clover",
+   "Spider",
+   "Bamboo",
+   "Strawberry",
+   "Pineapple",
+   "Stump",
+   "Cactus",
+   "Pumpkin",
+   "Rose",
+   "Pine Tree",
+   "Mountain Top",
+   "Coconut",
+   "Pepper"
+  ],
+  "file": "manual"
+ },
+ "MSlot2Cycle9Glitter": {
+  "section": "Slot 2",
+  "label": "9차 글리터",
+  "type": "bool",
+  "file": "manual"
+ },
+ "MSlot2Cycle9AutoFull": {
+  "section": "Slot 2",
+  "label": "9차 수확",
+  "type": "choice",
+  "options": [
+   "Full",
+   "Timed"
+  ],
+  "file": "manual"
+ },
+ "MSlot3Cycle1Planter": {
+  "section": "Slot 3",
+  "label": "1차 화분",
+  "type": "choice",
+  "options": [
+   "",
+   "None",
+   "PlasticPlanter",
+   "CandyPlanter",
+   "BlueClayPlanter",
+   "RedClayPlanter",
+   "TackyPlanter",
+   "PesticidePlanter",
+   "HeatTreatedPlanter",
+   "HydroponicPlanter",
+   "PetalPlanter",
+   "PlanterOfPlenty",
+   "PaperPlanter",
+   "TicketPlanter"
+  ],
+  "file": "manual"
+ },
+ "MSlot3Cycle1Field": {
+  "section": "Slot 3",
+  "label": "1차 밭",
+  "type": "choice",
+  "options": [
+   "",
+   "None",
+   "Sunflower",
+   "Dandelion",
+   "Mushroom",
+   "Blue Flower",
+   "Clover",
+   "Spider",
+   "Bamboo",
+   "Strawberry",
+   "Pineapple",
+   "Stump",
+   "Cactus",
+   "Pumpkin",
+   "Rose",
+   "Pine Tree",
+   "Mountain Top",
+   "Coconut",
+   "Pepper"
+  ],
+  "file": "manual"
+ },
+ "MSlot3Cycle1Glitter": {
+  "section": "Slot 3",
+  "label": "1차 글리터",
+  "type": "bool",
+  "file": "manual"
+ },
+ "MSlot3Cycle1AutoFull": {
+  "section": "Slot 3",
+  "label": "1차 수확",
+  "type": "choice",
+  "options": [
+   "Full",
+   "Timed"
+  ],
+  "file": "manual"
+ },
+ "MSlot3Cycle2Planter": {
+  "section": "Slot 3",
+  "label": "2차 화분",
+  "type": "choice",
+  "options": [
+   "",
+   "None",
+   "PlasticPlanter",
+   "CandyPlanter",
+   "BlueClayPlanter",
+   "RedClayPlanter",
+   "TackyPlanter",
+   "PesticidePlanter",
+   "HeatTreatedPlanter",
+   "HydroponicPlanter",
+   "PetalPlanter",
+   "PlanterOfPlenty",
+   "PaperPlanter",
+   "TicketPlanter"
+  ],
+  "file": "manual"
+ },
+ "MSlot3Cycle2Field": {
+  "section": "Slot 3",
+  "label": "2차 밭",
+  "type": "choice",
+  "options": [
+   "",
+   "None",
+   "Sunflower",
+   "Dandelion",
+   "Mushroom",
+   "Blue Flower",
+   "Clover",
+   "Spider",
+   "Bamboo",
+   "Strawberry",
+   "Pineapple",
+   "Stump",
+   "Cactus",
+   "Pumpkin",
+   "Rose",
+   "Pine Tree",
+   "Mountain Top",
+   "Coconut",
+   "Pepper"
+  ],
+  "file": "manual"
+ },
+ "MSlot3Cycle2Glitter": {
+  "section": "Slot 3",
+  "label": "2차 글리터",
+  "type": "bool",
+  "file": "manual"
+ },
+ "MSlot3Cycle2AutoFull": {
+  "section": "Slot 3",
+  "label": "2차 수확",
+  "type": "choice",
+  "options": [
+   "Full",
+   "Timed"
+  ],
+  "file": "manual"
+ },
+ "MSlot3Cycle3Planter": {
+  "section": "Slot 3",
+  "label": "3차 화분",
+  "type": "choice",
+  "options": [
+   "",
+   "None",
+   "PlasticPlanter",
+   "CandyPlanter",
+   "BlueClayPlanter",
+   "RedClayPlanter",
+   "TackyPlanter",
+   "PesticidePlanter",
+   "HeatTreatedPlanter",
+   "HydroponicPlanter",
+   "PetalPlanter",
+   "PlanterOfPlenty",
+   "PaperPlanter",
+   "TicketPlanter"
+  ],
+  "file": "manual"
+ },
+ "MSlot3Cycle3Field": {
+  "section": "Slot 3",
+  "label": "3차 밭",
+  "type": "choice",
+  "options": [
+   "",
+   "None",
+   "Sunflower",
+   "Dandelion",
+   "Mushroom",
+   "Blue Flower",
+   "Clover",
+   "Spider",
+   "Bamboo",
+   "Strawberry",
+   "Pineapple",
+   "Stump",
+   "Cactus",
+   "Pumpkin",
+   "Rose",
+   "Pine Tree",
+   "Mountain Top",
+   "Coconut",
+   "Pepper"
+  ],
+  "file": "manual"
+ },
+ "MSlot3Cycle3Glitter": {
+  "section": "Slot 3",
+  "label": "3차 글리터",
+  "type": "bool",
+  "file": "manual"
+ },
+ "MSlot3Cycle3AutoFull": {
+  "section": "Slot 3",
+  "label": "3차 수확",
+  "type": "choice",
+  "options": [
+   "Full",
+   "Timed"
+  ],
+  "file": "manual"
+ },
+ "MSlot3Cycle4Planter": {
+  "section": "Slot 3",
+  "label": "4차 화분",
+  "type": "choice",
+  "options": [
+   "",
+   "None",
+   "PlasticPlanter",
+   "CandyPlanter",
+   "BlueClayPlanter",
+   "RedClayPlanter",
+   "TackyPlanter",
+   "PesticidePlanter",
+   "HeatTreatedPlanter",
+   "HydroponicPlanter",
+   "PetalPlanter",
+   "PlanterOfPlenty",
+   "PaperPlanter",
+   "TicketPlanter"
+  ],
+  "file": "manual"
+ },
+ "MSlot3Cycle4Field": {
+  "section": "Slot 3",
+  "label": "4차 밭",
+  "type": "choice",
+  "options": [
+   "",
+   "None",
+   "Sunflower",
+   "Dandelion",
+   "Mushroom",
+   "Blue Flower",
+   "Clover",
+   "Spider",
+   "Bamboo",
+   "Strawberry",
+   "Pineapple",
+   "Stump",
+   "Cactus",
+   "Pumpkin",
+   "Rose",
+   "Pine Tree",
+   "Mountain Top",
+   "Coconut",
+   "Pepper"
+  ],
+  "file": "manual"
+ },
+ "MSlot3Cycle4Glitter": {
+  "section": "Slot 3",
+  "label": "4차 글리터",
+  "type": "bool",
+  "file": "manual"
+ },
+ "MSlot3Cycle4AutoFull": {
+  "section": "Slot 3",
+  "label": "4차 수확",
+  "type": "choice",
+  "options": [
+   "Full",
+   "Timed"
+  ],
+  "file": "manual"
+ },
+ "MSlot3Cycle5Planter": {
+  "section": "Slot 3",
+  "label": "5차 화분",
+  "type": "choice",
+  "options": [
+   "",
+   "None",
+   "PlasticPlanter",
+   "CandyPlanter",
+   "BlueClayPlanter",
+   "RedClayPlanter",
+   "TackyPlanter",
+   "PesticidePlanter",
+   "HeatTreatedPlanter",
+   "HydroponicPlanter",
+   "PetalPlanter",
+   "PlanterOfPlenty",
+   "PaperPlanter",
+   "TicketPlanter"
+  ],
+  "file": "manual"
+ },
+ "MSlot3Cycle5Field": {
+  "section": "Slot 3",
+  "label": "5차 밭",
+  "type": "choice",
+  "options": [
+   "",
+   "None",
+   "Sunflower",
+   "Dandelion",
+   "Mushroom",
+   "Blue Flower",
+   "Clover",
+   "Spider",
+   "Bamboo",
+   "Strawberry",
+   "Pineapple",
+   "Stump",
+   "Cactus",
+   "Pumpkin",
+   "Rose",
+   "Pine Tree",
+   "Mountain Top",
+   "Coconut",
+   "Pepper"
+  ],
+  "file": "manual"
+ },
+ "MSlot3Cycle5Glitter": {
+  "section": "Slot 3",
+  "label": "5차 글리터",
+  "type": "bool",
+  "file": "manual"
+ },
+ "MSlot3Cycle5AutoFull": {
+  "section": "Slot 3",
+  "label": "5차 수확",
+  "type": "choice",
+  "options": [
+   "Full",
+   "Timed"
+  ],
+  "file": "manual"
+ },
+ "MSlot3Cycle6Planter": {
+  "section": "Slot 3",
+  "label": "6차 화분",
+  "type": "choice",
+  "options": [
+   "",
+   "None",
+   "PlasticPlanter",
+   "CandyPlanter",
+   "BlueClayPlanter",
+   "RedClayPlanter",
+   "TackyPlanter",
+   "PesticidePlanter",
+   "HeatTreatedPlanter",
+   "HydroponicPlanter",
+   "PetalPlanter",
+   "PlanterOfPlenty",
+   "PaperPlanter",
+   "TicketPlanter"
+  ],
+  "file": "manual"
+ },
+ "MSlot3Cycle6Field": {
+  "section": "Slot 3",
+  "label": "6차 밭",
+  "type": "choice",
+  "options": [
+   "",
+   "None",
+   "Sunflower",
+   "Dandelion",
+   "Mushroom",
+   "Blue Flower",
+   "Clover",
+   "Spider",
+   "Bamboo",
+   "Strawberry",
+   "Pineapple",
+   "Stump",
+   "Cactus",
+   "Pumpkin",
+   "Rose",
+   "Pine Tree",
+   "Mountain Top",
+   "Coconut",
+   "Pepper"
+  ],
+  "file": "manual"
+ },
+ "MSlot3Cycle6Glitter": {
+  "section": "Slot 3",
+  "label": "6차 글리터",
+  "type": "bool",
+  "file": "manual"
+ },
+ "MSlot3Cycle6AutoFull": {
+  "section": "Slot 3",
+  "label": "6차 수확",
+  "type": "choice",
+  "options": [
+   "Full",
+   "Timed"
+  ],
+  "file": "manual"
+ },
+ "MSlot3Cycle7Planter": {
+  "section": "Slot 3",
+  "label": "7차 화분",
+  "type": "choice",
+  "options": [
+   "",
+   "None",
+   "PlasticPlanter",
+   "CandyPlanter",
+   "BlueClayPlanter",
+   "RedClayPlanter",
+   "TackyPlanter",
+   "PesticidePlanter",
+   "HeatTreatedPlanter",
+   "HydroponicPlanter",
+   "PetalPlanter",
+   "PlanterOfPlenty",
+   "PaperPlanter",
+   "TicketPlanter"
+  ],
+  "file": "manual"
+ },
+ "MSlot3Cycle7Field": {
+  "section": "Slot 3",
+  "label": "7차 밭",
+  "type": "choice",
+  "options": [
+   "",
+   "None",
+   "Sunflower",
+   "Dandelion",
+   "Mushroom",
+   "Blue Flower",
+   "Clover",
+   "Spider",
+   "Bamboo",
+   "Strawberry",
+   "Pineapple",
+   "Stump",
+   "Cactus",
+   "Pumpkin",
+   "Rose",
+   "Pine Tree",
+   "Mountain Top",
+   "Coconut",
+   "Pepper"
+  ],
+  "file": "manual"
+ },
+ "MSlot3Cycle7Glitter": {
+  "section": "Slot 3",
+  "label": "7차 글리터",
+  "type": "bool",
+  "file": "manual"
+ },
+ "MSlot3Cycle7AutoFull": {
+  "section": "Slot 3",
+  "label": "7차 수확",
+  "type": "choice",
+  "options": [
+   "Full",
+   "Timed"
+  ],
+  "file": "manual"
+ },
+ "MSlot3Cycle8Planter": {
+  "section": "Slot 3",
+  "label": "8차 화분",
+  "type": "choice",
+  "options": [
+   "",
+   "None",
+   "PlasticPlanter",
+   "CandyPlanter",
+   "BlueClayPlanter",
+   "RedClayPlanter",
+   "TackyPlanter",
+   "PesticidePlanter",
+   "HeatTreatedPlanter",
+   "HydroponicPlanter",
+   "PetalPlanter",
+   "PlanterOfPlenty",
+   "PaperPlanter",
+   "TicketPlanter"
+  ],
+  "file": "manual"
+ },
+ "MSlot3Cycle8Field": {
+  "section": "Slot 3",
+  "label": "8차 밭",
+  "type": "choice",
+  "options": [
+   "",
+   "None",
+   "Sunflower",
+   "Dandelion",
+   "Mushroom",
+   "Blue Flower",
+   "Clover",
+   "Spider",
+   "Bamboo",
+   "Strawberry",
+   "Pineapple",
+   "Stump",
+   "Cactus",
+   "Pumpkin",
+   "Rose",
+   "Pine Tree",
+   "Mountain Top",
+   "Coconut",
+   "Pepper"
+  ],
+  "file": "manual"
+ },
+ "MSlot3Cycle8Glitter": {
+  "section": "Slot 3",
+  "label": "8차 글리터",
+  "type": "bool",
+  "file": "manual"
+ },
+ "MSlot3Cycle8AutoFull": {
+  "section": "Slot 3",
+  "label": "8차 수확",
+  "type": "choice",
+  "options": [
+   "Full",
+   "Timed"
+  ],
+  "file": "manual"
+ },
+ "MSlot3Cycle9Planter": {
+  "section": "Slot 3",
+  "label": "9차 화분",
+  "type": "choice",
+  "options": [
+   "",
+   "None",
+   "PlasticPlanter",
+   "CandyPlanter",
+   "BlueClayPlanter",
+   "RedClayPlanter",
+   "TackyPlanter",
+   "PesticidePlanter",
+   "HeatTreatedPlanter",
+   "HydroponicPlanter",
+   "PetalPlanter",
+   "PlanterOfPlenty",
+   "PaperPlanter",
+   "TicketPlanter"
+  ],
+  "file": "manual"
+ },
+ "MSlot3Cycle9Field": {
+  "section": "Slot 3",
+  "label": "9차 밭",
+  "type": "choice",
+  "options": [
+   "",
+   "None",
+   "Sunflower",
+   "Dandelion",
+   "Mushroom",
+   "Blue Flower",
+   "Clover",
+   "Spider",
+   "Bamboo",
+   "Strawberry",
+   "Pineapple",
+   "Stump",
+   "Cactus",
+   "Pumpkin",
+   "Rose",
+   "Pine Tree",
+   "Mountain Top",
+   "Coconut",
+   "Pepper"
+  ],
+  "file": "manual"
+ },
+ "MSlot3Cycle9Glitter": {
+  "section": "Slot 3",
+  "label": "9차 글리터",
+  "type": "bool",
+  "file": "manual"
+ },
+ "MSlot3Cycle9AutoFull": {
+  "section": "Slot 3",
+  "label": "9차 수확",
+  "type": "choice",
+  "options": [
+   "Full",
+   "Timed"
+  ],
+  "file": "manual"
+ },
+ "MHarvestInterval": {
+  "section": "General",
+  "label": "수동 화분 수확 주기",
+  "type": "choice",
+  "options": [
+   "30 mins",
+   "1 hour",
+   "2 hours",
+   "3 hours",
+   "4 hours",
+   "5 hours",
+   "6 hours"
+  ],
+  "file": "manual"
+ },
+ "HotbarWhile2": {
+  "section": "Boost",
+  "label": "단축키 2 사용 조건",
+  "type": "choice",
+  "options": [
+   "Never",
+   "Always",
+   "At Hive",
+   "Gathering",
+   "Attacking",
+   "Microconverter",
+   "Whirligig",
+   "Enzymes",
+   "GatherStart",
+   "Snowflake"
+  ]
+ },
+ "HotbarTime2": {
+  "section": "Boost",
+  "label": "단축키 2 간격 (초)",
+  "type": "number",
+  "options": [
+   1,
+   86400
+  ]
+ },
+ "HotbarMax2": {
+  "section": "Boost",
+  "label": "단축키 2 최대 횟수",
+  "type": "number",
+  "options": [
+   0,
+   999
+  ]
+ },
+ "HotbarWhile3": {
+  "section": "Boost",
+  "label": "단축키 3 사용 조건",
+  "type": "choice",
+  "options": [
+   "Never",
+   "Always",
+   "At Hive",
+   "Gathering",
+   "Attacking",
+   "Microconverter",
+   "Whirligig",
+   "Enzymes",
+   "GatherStart",
+   "Snowflake"
+  ]
+ },
+ "HotbarTime3": {
+  "section": "Boost",
+  "label": "단축키 3 간격 (초)",
+  "type": "number",
+  "options": [
+   1,
+   86400
+  ]
+ },
+ "HotbarMax3": {
+  "section": "Boost",
+  "label": "단축키 3 최대 횟수",
+  "type": "number",
+  "options": [
+   0,
+   999
+  ]
+ },
+ "HotbarWhile4": {
+  "section": "Boost",
+  "label": "단축키 4 사용 조건",
+  "type": "choice",
+  "options": [
+   "Never",
+   "Always",
+   "At Hive",
+   "Gathering",
+   "Attacking",
+   "Microconverter",
+   "Whirligig",
+   "Enzymes",
+   "GatherStart",
+   "Snowflake"
+  ]
+ },
+ "HotbarTime4": {
+  "section": "Boost",
+  "label": "단축키 4 간격 (초)",
+  "type": "number",
+  "options": [
+   1,
+   86400
+  ]
+ },
+ "HotbarMax4": {
+  "section": "Boost",
+  "label": "단축키 4 최대 횟수",
+  "type": "number",
+  "options": [
+   0,
+   999
+  ]
+ },
+ "HotbarWhile5": {
+  "section": "Boost",
+  "label": "단축키 5 사용 조건",
+  "type": "choice",
+  "options": [
+   "Never",
+   "Always",
+   "At Hive",
+   "Gathering",
+   "Attacking",
+   "Microconverter",
+   "Whirligig",
+   "Enzymes",
+   "GatherStart",
+   "Snowflake"
+  ]
+ },
+ "HotbarTime5": {
+  "section": "Boost",
+  "label": "단축키 5 간격 (초)",
+  "type": "number",
+  "options": [
+   1,
+   86400
+  ]
+ },
+ "HotbarMax5": {
+  "section": "Boost",
+  "label": "단축키 5 최대 횟수",
+  "type": "number",
+  "options": [
+   0,
+   999
+  ]
+ },
+ "HotbarWhile6": {
+  "section": "Boost",
+  "label": "단축키 6 사용 조건",
+  "type": "choice",
+  "options": [
+   "Never",
+   "Always",
+   "At Hive",
+   "Gathering",
+   "Attacking",
+   "Microconverter",
+   "Whirligig",
+   "Enzymes",
+   "GatherStart",
+   "Snowflake"
+  ]
+ },
+ "HotbarTime6": {
+  "section": "Boost",
+  "label": "단축키 6 간격 (초)",
+  "type": "number",
+  "options": [
+   1,
+   86400
+  ]
+ },
+ "HotbarMax6": {
+  "section": "Boost",
+  "label": "단축키 6 최대 횟수",
+  "type": "number",
+  "options": [
+   0,
+   999
+  ]
+ },
+ "HotbarWhile7": {
+  "section": "Boost",
+  "label": "단축키 7 사용 조건",
+  "type": "choice",
+  "options": [
+   "Never",
+   "Always",
+   "At Hive",
+   "Gathering",
+   "Attacking",
+   "Microconverter",
+   "Whirligig",
+   "Enzymes",
+   "GatherStart",
+   "Snowflake"
+  ]
+ },
+ "HotbarTime7": {
+  "section": "Boost",
+  "label": "단축키 7 간격 (초)",
+  "type": "number",
+  "options": [
+   1,
+   86400
+  ]
+ },
+ "HotbarMax7": {
+  "section": "Boost",
+  "label": "단축키 7 최대 횟수",
+  "type": "number",
+  "options": [
+   0,
+   999
+  ]
+ },
+ "BugrunLadybugsLoot": {
+  "section": "Collect",
+  "label": "무당벌레 보상 줍기",
+  "type": "bool"
+ },
+ "BugrunRhinoBeetlesLoot": {
+  "section": "Collect",
+  "label": "코뿔소딱정벌레 보상 줍기",
+  "type": "bool"
+ },
+ "BugrunSpiderLoot": {
+  "section": "Collect",
+  "label": "거미 보상 줍기",
+  "type": "bool"
+ },
+ "BugrunMantisLoot": {
+  "section": "Collect",
+  "label": "사마귀 보상 줍기",
+  "type": "bool"
+ },
+ "BugrunScorpionsLoot": {
+  "section": "Collect",
+  "label": "전갈 보상 줍기",
+  "type": "bool"
+ },
+ "BugrunWerewolfLoot": {
+  "section": "Collect",
+  "label": "늑대인간 보상 줍기",
+  "type": "bool"
+ },
+ "StingerPepperCheck": {
+  "section": "Collect",
+  "label": "비셔스 비 · 고추밭",
+  "type": "bool"
+ },
+ "StingerMountainTopCheck": {
+  "section": "Collect",
+  "label": "비셔스 비 · 산꼭대기",
+  "type": "bool"
+ },
+ "StingerRoseCheck": {
+  "section": "Collect",
+  "label": "비셔스 비 · 장미밭",
+  "type": "bool"
+ },
+ "StingerCactusCheck": {
+  "section": "Collect",
+  "label": "비셔스 비 · 선인장밭",
+  "type": "bool"
+ },
+ "StingerSpiderCheck": {
+  "section": "Collect",
+  "label": "비셔스 비 · 거미밭",
+  "type": "bool"
+ },
+ "StingerCloverCheck": {
+  "section": "Collect",
+  "label": "비셔스 비 · 클로버밭",
+  "type": "bool"
+ },
+ "MPlanterGatherA": {
+  "section": "Planters",
+  "label": "수동 화분 밭 채집",
+  "type": "bool"
+ },
+ "MPlanterGather1": {
+  "section": "Planters",
+  "label": "화분 슬롯 1 밭 채집",
+  "type": "bool"
+ },
+ "MPlanterGather2": {
+  "section": "Planters",
+  "label": "화분 슬롯 2 밭 채집",
+  "type": "bool"
+ },
+ "MPlanterGather3": {
+  "section": "Planters",
+  "label": "화분 슬롯 3 밭 채집",
+  "type": "bool"
+ },
+ "ReconnectMethod": {
+  "section": "Settings",
+  "label": "재접속 방식",
+  "type": "choice",
+  "options": [
+   "Deeplink",
+   "Browser"
+  ]
+ },
+ "ClaimMethod": {
+  "section": "Settings",
+  "label": "벌집 배정 방식",
+  "type": "choice",
+  "options": [
+   "ToSlot",
+   "To Slot",
+   "Detect"
+  ]
+ },
+ "PublicFallback": {
+  "section": "Settings",
+  "label": "비공개 서버 실패 시 공개 서버 입장",
+  "type": "bool"
+ },
+ "PrivServer": {
+  "section": "Settings",
+  "label": "비공개 서버 링크",
+  "type": "secret"
+ },
+ "FallbackServer1": {
+  "section": "Settings",
+  "label": "예비 서버 링크 1",
+  "type": "secret"
+ },
+ "FallbackServer2": {
+  "section": "Settings",
+  "label": "예비 서버 링크 2",
+  "type": "secret"
+ },
+ "FallbackServer3": {
+  "section": "Settings",
+  "label": "예비 서버 링크 3",
+  "type": "secret"
+ }
+}
