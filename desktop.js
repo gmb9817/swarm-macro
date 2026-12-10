@@ -123,15 +123,29 @@ if (location.hostname === "127.0.0.1") {
       const container = $("engine-options-fields");
       container.replaceChildren();
       for (const section of pageSections[name] ?? []) {
-        const fieldsInSection = document.createElement("fieldset");
-        fieldsInSection.className = "engine-group";
-        const legend = document.createElement("legend");
-        legend.textContent = sectionNames[section];
-        fieldsInSection.append(legend);
+        const groups = new Map();
+        const groupFor = key => {
+          if (section !== "Planters") return [sectionNames[section],"engine-group"];
+          if (/^n[1-5](priority|minPercent)$/.test(key)) return ["넥타르 우선순위","engine-group engine-nectar"];
+          if (/PlanterCheck$/.test(key)) return ["사용할 화분","engine-group engine-planter-toggles"];
+          return ["자동 관리와 수확","engine-group"];
+        };
         for (const [key,entry] of Object.entries(schema)) {
           if (entry.section !== section || values[key] === undefined) continue;
+          const [title,className] = groupFor(key);
+          if (!groups.has(title)) {
+            const group = document.createElement("fieldset");
+            group.className = className;
+            const legend = document.createElement("legend");
+            legend.textContent = title;
+            group.append(legend);
+            groups.set(title,group);
+          }
+          const fieldsInSection = groups.get(title);
           const label = document.createElement("label");
-          label.append(entry.label);
+          const caption = document.createElement("span");
+          caption.textContent = entry.label;
+          label.append(caption);
           const value = values[key];
           const input = document.createElement(entry.type === "choice" ? "select" : "input");
           input.name = key;
@@ -143,6 +157,10 @@ if (location.hostname === "127.0.0.1") {
           } else if (entry.type === "bool") {
             input.type = "checkbox";
             input.checked = flag(value);
+            label.classList.add("engine-toggle");
+            label.prepend(input);
+            fieldsInSection.append(label);
+            continue;
           } else if (entry.type === "secret") {
             input.type = "password";
             input.placeholder = "새 Roblox 링크 입력";
@@ -178,9 +196,9 @@ if (location.hostname === "127.0.0.1") {
           fold.className = "engine-fold";
           const summary = document.createElement("summary");
           summary.textContent = sectionNames[section];
-          fold.append(summary,fieldsInSection);
+          fold.append(summary,...groups.values());
           container.append(fold);
-        } else container.append(fieldsInSection);
+        } else container.append(...groups.values());
       }
     }
 
