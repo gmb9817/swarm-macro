@@ -1,4 +1,5 @@
 #Include "FieldCoverage.ahk"
+#Include "GroundProjection.ahk"
 
 TokenGatherCycle(mode := "Token") {
 	global FieldName, FieldSprinklerLoc, FieldRotateDirection, FieldPatternShift, TokenCorrectionEnabled
@@ -8,6 +9,7 @@ TokenGatherCycle(mode := "Token") {
 	static nextReferenceCheck := 0, referenceVisible := false, nextFocusCheck := 0
 	static recentAttempts := [], blockedSince := 0, returnRequested := false, returnAttempt := 0, retryAt := 0
 	static coverage := 0, tracks := [], sightings := 0
+	static profile := 0, profileField := ""
 	wholeField := mode != "Token"
 	if returnRequested {
 		Sleep 350
@@ -21,7 +23,8 @@ TokenGatherCycle(mode := "Token") {
 		return
 	}
 	GetRobloxClientPos(hwnd)
-	profile := TokenProfile(FieldName, windowWidth, windowHeight)
+	if !profile || profileField != FieldName || profile.width != windowWidth || profile.height != windowHeight
+		profile := TokenProfile(FieldName, windowWidth, windowHeight), profileField := FieldName
 	if !profile {
 		TokenGatherNote("No matching field calibration. Run TOKEN-CALIBRATE.bat in this field first.")
 		if wholeField
@@ -228,8 +231,11 @@ TokenProfile(field, width, height) {
 		return 0
 	if values[7] >= 0 || values[8] <= 0 || values[9] >= 0 || values[10] <= 0
 		return 0
+	projection := ReadGroundProjection(path,field,width,height)
+	origin := projection ? ProjectGroundPixel(projection,values[1],values[2]) : 0
 	return {width:width, height:height, footX:values[1], footY:values[2], xx:values[3], xy:values[4], yx:values[5], yy:values[6],
-		det:det, left:values[7], right:values[8], back:values[9], front:values[10]}
+		det:det, left:values[7], right:values[8], back:values[9], front:values[10],
+		projection:projection, groundOrigin:origin}
 }
 
 TokenRoot() {
@@ -244,6 +250,13 @@ TokenRoot() {
 TokenScreenToTiles(profile, x, y) {
 	x -= profile.footX, y -= profile.footY
 	return [(profile.yy*x - profile.yx*y)/profile.det, (profile.xx*y - profile.xy*x)/profile.det]
+}
+
+TokenTargetDelta(profile, x, y) {
+	if !profile.HasOwnProp("groundOrigin") || !profile.groundOrigin
+		return TokenScreenToTiles(profile,x,y)
+	point := ProjectGroundPixel(profile.projection,x,y)
+	return point ? [point.x-profile.groundOrigin.x,point.y-profile.groundOrigin.y] : 0
 }
 
 TokenPointSafe(x, y, profile, radius, margin := 0) {
@@ -297,7 +310,9 @@ TokenChoose(candidates, position, profile, radius, margin := 0, recentAttempts?)
 			&& token.y >= profile.footY-68 && token.y <= profile.footY-9
 			&& token.ground >= profile.footY-38 && token.ground <= profile.footY+14
 			continue
-		delta := TokenScreenToTiles(profile, token.x, token.ground)
+		delta := TokenTargetDelta(profile, token.x, token.ground)
+		if !delta
+			continue
 		dx := Round(delta[1], 2), dy := Round(delta[2], 2)
 		if Abs(dx) < 0.24
 			dx := 0

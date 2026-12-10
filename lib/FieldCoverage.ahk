@@ -30,7 +30,7 @@ FieldCoverageStep(position, profile, margin, spacing, &route) {
 
 FieldBoundedLeg(distance, limit := 1.85) => Max(-limit, Min(limit, distance))
 
-; A single round graphic can be an attack effect. Associate sightings in field coordinates.
+; Persistent flowers are round too. An unclassified disc must rotate before it becomes a target.
 FieldTrackTokens(candidates, position, profile, &tracks, tick, frameNumber) {
 	index := tracks.Length
 	while index {
@@ -40,7 +40,10 @@ FieldTrackTokens(candidates, position, profile, &tracks, tick, frameNumber) {
 	}
 	verified := []
 	for candidate in candidates {
-		delta := TokenScreenToTiles(profile, candidate.x, candidate.ground)
+		delta := TokenTargetDelta(profile, candidate.x, candidate.ground)
+		if !delta || !candidate.HasOwnProp("width") || !candidate.HasOwnProp("height") || candidate.height <= 0
+			continue
+		aspect := candidate.width/candidate.height
 		x := position[1]+delta[1], y := position[2]+delta[2]
 		if !TokenInsideField(x, y, profile)
 			continue
@@ -51,11 +54,20 @@ FieldTrackTokens(candidates, position, profile, &tracks, tick, frameNumber) {
 				best := track, closest := distance
 		}
 		if !best {
-			tracks.Push({x:x, y:y, last:tick, frame:frameNumber, hits:1})
+			tracks.Push({x:x,y:y,last:tick,frame:frameNumber,first:tick,aspect:aspect,height:candidate.height,verifiedUntil:0})
 			continue
 		}
-		best.x := x, best.y := y, best.last := tick, best.frame := frameNumber, best.hits++
-		verified.Push(candidate)
+		best.x := x, best.y := y, best.last := tick, best.frame := frameNumber
+		aspectRatio := Max(aspect,best.aspect)/Max(0.01,Min(aspect,best.aspect))
+		heightRatio := Max(candidate.height,best.height)/Min(candidate.height,best.height)
+		if tick-best.first <= 700 && aspectRatio >= 1.18 && heightRatio <= 1.32 {
+			best.verifiedUntil := tick+450
+			best.first := tick, best.aspect := aspect, best.height := candidate.height
+		} else if tick-best.first > 700 {
+			best.first := tick, best.aspect := aspect, best.height := candidate.height
+		}
+		if best.verifiedUntil > tick
+			verified.Push(candidate)
 	}
 	return verified
 }
