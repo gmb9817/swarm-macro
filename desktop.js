@@ -12,6 +12,20 @@ if (location.hostname === "127.0.0.1") {
     const nativeSpot = {center:"Center",upperLeft:"Upper Left",upperRight:"Upper Right",lowerLeft:"Lower Left",lowerRight:"Lower Right",upper:"Upper",lower:"Lower",left:"Left",right:"Right"};
     const questKeys = {story:"StoryQuestCheck",polar:"PolarQuestCheck",brown:"BrownQuestCheck",black:"BlackQuestCheck",bucko:"BuckoQuestCheck",riley:"RileyQuestCheck",honey:"HoneyQuestCheck"};
     const pageSections = {collect:["Collect","Blender"],boost:["Boost"],quest:["Quests"],planter:["Planters","General","Slot 1","Slot 2","Slot 3"],settings:["Settings"]};
+    const planterNames = new Map(Object.entries({
+      PlasticPlanterCheck: "Plastic Planter",
+      CandyPlanterCheck: "Candy Planter",
+      BlueClayPlanterCheck: "Blue Clay Planter",
+      RedClayPlanterCheck: "Red Clay Planter",
+      TackyPlanterCheck: "Tacky Planter",
+      PesticidePlanterCheck: "Pesticide Planter",
+      HeatTreatedPlanterCheck: "Heat-Treated Planter",
+      HydroponicPlanterCheck: "Hydroponic Planter",
+      PetalPlanterCheck: "Petal Planter",
+      PaperPlanterCheck: "Paper Planter",
+      TicketPlanterCheck: "Ticket Planter",
+      PlanterOfPlentyCheck: "The Planter Of Plenty"
+    }));
     const sectionNames = {Gather:"밭별 이동과 복귀",Collect:"수집·전투",Blender:"블렌더",Boost:"부스터와 핫바",Quests:"퀘스트 동작",Planters:"화분과 넥타르",Settings:"캐릭터와 변환",General:"수동 화분 주기","Slot 1":"수동 화분 슬롯 1","Slot 2":"수동 화분 슬롯 2","Slot 3":"수동 화분 슬롯 3"};
     const translated = {None:"사용 안 함",Never:"사용 안 함",Walk:"걸어서",Reset:"리셋",Cannon:"대포",Center:"중앙",Gather:"채집 후",Every:"지정 간격마다",Always:"항상",Comforting:"편안한 넥타르",Motivating:"의욕의 넥타르",Satisfying:"만족의 넥타르",Refreshing:"상쾌한 넥타르",Invigorating:"활력의 넥타르"};
     let schema = {}, values = {}, calibrated = [], baseline = {}, synced = false, saving = Promise.resolve(), busy = false;
@@ -127,7 +141,7 @@ if (location.hostname === "127.0.0.1") {
         const groupFor = key => {
           if (section !== "Planters") return [sectionNames[section],"engine-group"];
           if (/^n[1-5](priority|minPercent)$/.test(key)) return ["넥타르 우선순위","engine-group engine-nectar"];
-          if (/PlanterCheck$/.test(key)) return ["사용할 화분","engine-group engine-planter-toggles"];
+          if (planterNames.has(key)) return ["사용할 화분","engine-group engine-planter-toggles"];
           return ["자동 관리와 수확","engine-group"];
         };
         for (const [key,entry] of Object.entries(schema)) {
@@ -144,7 +158,7 @@ if (location.hostname === "127.0.0.1") {
           const fieldsInSection = groups.get(title);
           const label = document.createElement("label");
           const caption = document.createElement("span");
-          caption.textContent = entry.label;
+          caption.textContent = section === "Planters" ? planterNames.get(key) ?? entry.label : entry.label;
           label.append(caption);
           const value = values[key];
           const input = document.createElement(entry.type === "choice" ? "select" : "input");
