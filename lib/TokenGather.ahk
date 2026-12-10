@@ -1,0 +1,709 @@
+TokenGatherCycle() {
+	global FieldName, FieldSprinklerLoc, FieldRotateDirection, FieldPatternShift, TokenCorrectionEnabled
+	global size, TokenOwnerHwnd
+	static failedReturn := false, anchor := 0, anchorOrigin := [], anchorVariance := 0.0, sweepDirection := 0
+	static position := [0.0, 0.0], variance := 0.0
+	static nextReferenceCheck := 0, referenceVisible := false, nextFocusCheck := 0
+	static recentAttempts := [], blockedSince := 0, returnRequested := false
+	if failedReturn {
+		Sleep 450
+		return
+	}
+	hwnd := GetRobloxHWND()
+	if !hwnd || !WinActive("ahk_id " hwnd) || !TokenCorrectionEnabled || FieldSprinklerLoc != "Center" || FieldRotateDirection != "None" || FieldPatternShift {
+		TokenGatherNote("Use Center, MoveSpeed Correction, no camera rotation, and Gather w/Shift-Lock off.")
+		return
+	}
+	GetRobloxClientPos(hwnd)
+	profile := TokenProfile(FieldName, windowWidth, windowHeight)
+	if !profile {
+		TokenGatherNote("No matching Token calibration. Run Token Calibration.ahk in this field first.")
+		return
+	}
+	radius := Min(3, size * 2)
+	if A_TickCount >= nextReferenceCheck {
+		referenceVisible := false
+		if !anchor {
+			anchor := TokenCreateAnchor(hwnd, profile)
+			if anchor {
+				anchorOrigin := position.Clone(), anchorVariance := variance
+				referenceVisible := true
+			}
+		} else {
+			dx := anchorOrigin[1]-position[1], dy := anchorOrigin[2]-position[2]
+			predictedX := dx*profile.xx+dy*profile.yx, predictedY := dx*profile.xy+dy*profile.yy
+			shift := TokenAnchorOffset(hwnd, profile, anchor, predictedX, predictedY, variance)
+			measured := TokenAnchorPosition(shift, anchorOrigin, position, profile, radius, variance)
+			if measured {
+				position := measured
+				variance := anchorVariance+0.1**2
+				referenceVisible := true
+				TokenGatherTrace("Position checked against " shift.matches "/" anchor.near.Length " field-edge patches"
+					(shift.background ? ", with background agreement: " : ": ")
+					Round(position[1],2) " tiles right, " Round(position[2],2) " tiles forward from start.", "reference")
+			}
+		}
+		nextReferenceCheck := A_TickCount+(referenceVisible ? 700 : 450)
+	}
+	margin := 0.12 + Sqrt(variance)
+	if !referenceVisible
+		TokenGatherTrace("Using movement speed and key directions while scene outlines are unavailable.", "estimate")
+	if margin >= radius*0.75 || !TokenInsideField(position[1], position[2], profile) {
+		if !blockedSince
+			blockedSince := A_TickCount
+		candidates := TokenCapture(hwnd, profile, radius)
+		TokenGatherTrace("Position uncertain: " candidates.Length " outlines detected; movement is on hold.", "uncertain")
+		if !returnRequested && IsSet(TokenOwnerHwnd) && TokenOwnerHwnd && A_TickCount-blockedSince >= 7000 {
+			try {
+				PostMessage 0x5561, DllCall("GetCurrentProcessId"), 0,, "ahk_id " TokenOwnerHwnd
+				returnRequested := true
+				TokenGatherNote("Requested normal field return after position could not be reacquired.")
+			}
+		}
+		Sleep 350
+		return
+	}
+	blockedSince := 0
+	moved := false
+	deadline := A_TickCount + 1600
+	Loop 2 {
+		if A_TickCount >= deadline || !WinActive("ahk_id " hwnd)
+			break
+		margin := 0.12 + Sqrt(variance)
+		scanStart := A_TickCount
+		if margin >= radius*0.75 || !TokenInsideField(position[1], position[2], profile)
+			break
+		if !TokenPointSafe(position[1], position[2], profile, radius, margin) {
+			target := TokenCenterPath(position)
+			action := "return"
+			TokenGatherTrace("Returning to center after reaching the safe movement limit.", "recenter")
+		} else {
+			; The camera is centered on the player. From one side of the
+			; field, a reachable token can be farther than the start radius.
+			scanRadius := radius + Sqrt(position[1]**2+position[2]**2)
+			candidates := TokenCapture(hwnd, profile, scanRadius)
+			target := TokenChoose(candidates, position, profile, radius, margin, recentAttempts)
+			scanCount := candidates.Length
+			if !target && A_TickCount >= nextFocusCheck && A_TickCount+100 < deadline {
+				nextFocusCheck := A_TickCount+1700
+				focus := TokenCapture(hwnd, profile, scanRadius, true)
+				scanCount += focus.Length
+				target := TokenChoose(focus, position, profile, radius, margin, recentAttempts)
+			}
+			action := "target"
+			if !target {
+				reason := scanCount ? "detected candidates had no usable route" : "no token outline"
+				TokenGatherTrace("No target: " reason " (" scanCount " detections, "
+					(A_TickCount-scanStart) " ms).", "no-target", 1000)
+				if moved
+					break
+				target := TokenSweep(position, profile, radius, margin, &sweepDirection)
+				if !target
+					break
+				action := "sweep"
+				TokenGatherTrace("Sweeping " Round(Abs(target[1][2]),2) " tiles inside the " radius "-tile radius.", "sweep")
+			}
+		}
+		for leg, step in target {
+			if A_TickCount >= deadline || !WinActive("ahk_id " hwnd) {
+				if action = "target"
+					TokenGatherTrace("Candidate selected but input was deferred: scan deadline or window focus.", "target-deferred", 1000)
+				break 2
+			}
+			axis := step[1], amount := step[2], prior := position[axis]
+			x := position[1] + (axis = 1 ? amount : 0)
+			y := position[2] + (axis = 2 ? amount : 0)
+			safe := action = "return" ? TokenInsideField(x, y, profile)
+				: TokenPointSafe(x, y, profile, radius, 0.12 + Sqrt(variance))
+			if !safe {
+				if action = "target"
+					TokenGatherTrace("Candidate selected but the next step failed the boundary check.", "target-deferred", 1000)
+				break 2
+			}
+			inputDelay := A_TickCount-scanStart
+			if !TokenWalkStep(hwnd, axis, amount, position, &variance) {
+				failedReturn := true
+				TokenGatherNote("Token movement could not be measured. Start a new field visit from the center.")
+				break 2
+			}
+			moved := true
+			if action = "target" && leg = 1
+				TokenGatherTrace("Following token from current position (started after " inputDelay
+					" ms, estimated " Round(Abs(position[axis]-prior),2) " tiles).", "target-moved", 750)
+		}
+		if action = "target"
+			recentAttempts.Push({x:position[1], y:position[2], tick:A_TickCount})
+		else if action = "return"
+			break
+	}
+	Sleep (moved ? 45 : 110)
+}
+
+TokenGatherTrace(message, event := "anchor", interval := 5000) {
+	static last := Map()
+	if A_TickCount-last.Get(event, 0) < interval
+		return
+	last[event] := A_TickCount
+	try FileAppend FormatTime(, "yyyy-MM-dd HH:mm:ss") " " message "`n", TokenRoot() "\settings\token_pattern.log"
+}
+
+TokenGatherNote(message) {
+	static last := ""
+	if message != last {
+		last := message
+		try FileAppend FormatTime(, "yyyy-MM-dd HH:mm:ss") " " message "`n", TokenRoot() "\settings\token_pattern.log"
+	}
+	Sleep 450
+}
+
+TokenProfile(field, width, height) {
+	path := TokenRoot() "\settings\token_pattern.ini"
+	if !FileExist(path)
+		return 0
+	if IniRead(path, field, "Viewport", "") != width "x" height
+		return 0
+	values := StrSplit(IniRead(path, field, "Geometry", ""), ",")
+	if values.Length != 10
+		return 0
+	for i, value in values {
+		if !IsNumber(value)
+			return 0
+		values[i] := Number(value)
+	}
+	det := values[3]*values[6] - values[4]*values[5]
+	if Abs(det) < 50 || values[1] < 1 || values[1] >= width || values[2] < 1 || values[2] >= height
+		return 0
+	if values[7] >= 0 || values[8] <= 0 || values[9] >= 0 || values[10] <= 0
+		return 0
+	return {width:width, height:height, footX:values[1], footY:values[2], xx:values[3], xy:values[4], yx:values[5], yy:values[6],
+		det:det, left:values[7], right:values[8], back:values[9], front:values[10]}
+}
+
+TokenRoot() {
+	static root := ""
+	if !root {
+		SplitPath A_LineFile, , &lib
+		SplitPath lib, , &root
+	}
+	return root
+}
+
+TokenScreenToTiles(profile, x, y) {
+	x -= profile.footX, y -= profile.footY
+	return [(profile.yy*x - profile.yx*y)/profile.det, (profile.xx*y - profile.xy*x)/profile.det]
+}
+
+TokenPointSafe(x, y, profile, radius, margin := 0) {
+	remaining := radius-margin
+	return remaining > 0 && x*x+y*y <= remaining*remaining && TokenInsideField(x, y, profile, margin)
+}
+
+TokenInsideField(x, y, profile, margin := 0) {
+	edge := 0.35+margin
+	return x >= profile.left+edge && x <= profile.right-edge && y >= profile.back+edge && y <= profile.front-edge
+}
+
+TokenCenterPath(position) {
+	first := Abs(position[1]) >= Abs(position[2]) ? 1 : 2
+	steps := []
+	for axis in [first, 3-first] {
+		if Abs(position[axis]) >= 0.06
+			steps.Push([axis, -position[axis]])
+	}
+	return steps
+}
+
+TokenSweep(position, profile, radius, margin, &direction) {
+	static directions := [[1,1], [2,1], [1,-1], [2,-1]]
+	usable := radius-margin
+	if !TokenPointSafe(position[1], position[2], profile, radius, margin)
+		return 0
+	Loop directions.Length {
+		direction := Mod(direction, directions.Length)+1
+		axis := directions[direction][1], sign := directions[direction][2]
+		across := position[3-axis], along := position[axis]
+		circleLimit := Sqrt(Max(0, usable**2-across**2))-sign*along
+		boundary := axis = 1 ? (sign > 0 ? profile.right : profile.left) : (sign > 0 ? profile.front : profile.back)
+		edgeLimit := sign*(boundary-along)-0.35-margin
+		distance := Min(usable*0.85, circleLimit-0.07, edgeLimit-0.07)
+		if distance >= 0.26
+			return [[axis, sign*distance]]
+	}
+	return 0
+}
+
+TokenChoose(candidates, position, profile, radius, margin := 0, recentAttempts?) {
+	best := 0, nearest := 999
+	if IsSet(recentAttempts) {
+		while recentAttempts.Length && A_TickCount-recentAttempts[1].tick > 1400
+			recentAttempts.RemoveAt(1)
+	}
+	for token in candidates {
+		; The collector, avatar and on-hit effects can form a disc on top of the player.
+		if token.HasOwnProp("disc") && Abs(token.x-profile.footX) <= 28
+			&& token.y >= profile.footY-68 && token.y <= profile.footY-9
+			&& token.ground >= profile.footY-38 && token.ground <= profile.footY+14
+			continue
+		delta := TokenScreenToTiles(profile, token.x, token.ground)
+		dx := Round(delta[1], 2), dy := Round(delta[2], 2)
+		if Abs(dx) < 0.24
+			dx := 0
+		if Abs(dy) < 0.24
+			dy := 0
+		distance := dx*dx + dy*dy
+		if distance < 0.45**2 || distance >= nearest
+			continue
+		x := position[1]+dx, y := position[2]+dy
+		if !TokenPointSafe(x, y, profile, radius, margin)
+			continue
+		if IsSet(recentAttempts) && TokenRecentlyApproached(x, y, recentAttempts)
+			continue
+		if TokenPointSafe(x, position[2], profile, radius, margin)
+			path := [[1, dx], [2, dy]]
+		else if TokenPointSafe(position[1], y, profile, radius, margin)
+			path := [[2, dy], [1, dx]]
+		else
+			continue
+		steps := []
+		for step in path {
+			if step[2]
+				steps.Push(step)
+		}
+		if steps.Length
+			best := steps, nearest := distance
+	}
+	return best
+}
+
+TokenRecentlyApproached(x, y, attempts) {
+	for attempt in attempts {
+		if (x-attempt.x)**2 + (y-attempt.y)**2 <= 0.55**2
+			return true
+	}
+	return false
+}
+
+TokenWalkStep(hwnd, axis, amount, position, &variance) {
+	global FwdKey, BackKey, LeftKey, RightKey
+	key := (axis = 1) ? (amount > 0 ? RightKey : LeftKey) : (amount > 0 ? FwdKey : BackKey)
+	distance := TokenMove(hwnd, Abs(amount), key)
+	if !distance
+		return false
+	position[axis] += amount > 0 ? distance : -distance
+	; Allow for input timing and speed-estimation error between visual checks.
+	variance += (0.075 + 0.02*distance)**2
+	return true
+}
+
+TokenMove(hwnd, distance, key) {
+	if !WinActive("ahk_id " hwnd)
+		return 0
+	static frequency := 0, init := DllCall("QueryPerformanceFrequency", "Int64*", &frequency)
+	travelled := 0.0, goal := distance*4, lastSpeed := 0.0, deadline := A_TickCount + 3000
+	Send "{" key " down}"
+	DllCall("QueryPerformanceCounter", "Int64*", &previous := 0)
+	try {
+		while travelled < goal {
+			if !WinActive("ahk_id " hwnd) || A_TickCount >= deadline
+				return 0
+			speed := DetectMovespeed(&started := 0, &finished := 0)
+			seconds := (finished-previous)/frequency
+			; A long gap may include a pause with the movement key released.
+			if speed <= 0 || speed >= 10000000 || seconds > 0.2 || seconds < 0
+				return 0
+			travelled += (lastSpeed ? (lastSpeed+speed)/2 : speed)*seconds
+			previous := finished
+			lastSpeed := speed
+			if goal-travelled > speed*0.016
+				Sleep 5
+		}
+	} finally Send "{" key " up}"
+	DllCall("QueryPerformanceCounter", "Int64*", &released := 0)
+	tail := (released-previous)/frequency
+	return WinActive("ahk_id " hwnd) && tail >= 0 && tail <= 0.2 ? (travelled+tail*lastSpeed)/4 : 0
+}
+
+TokenCapture(hwnd, profile, radius, focusOnly := false) {
+	if !WinActive("ahk_id " hwnd) || !GetRobloxClientPos(hwnd) || windowWidth != profile.width || windowHeight != profile.height
+		return []
+	horizontal := Min(windowWidth*0.16, radius*(Abs(profile.xx)+Abs(profile.yx))+35)
+	vertical := Min(windowHeight*0.19, radius*(Abs(profile.xy)+Abs(profile.yy))+45)
+	left := Max(0, Round(profile.footX-horizontal))
+	top := Max(105, Round(profile.footY-vertical))
+	right := Min(windowWidth, Round(profile.footX+horizontal))
+	bottom := Min(Floor(windowHeight*0.86), Round(profile.footY+vertical))
+	if (right-left < 40 || bottom-top < 40)
+		return []
+	bitmap := Gdip_BitmapFromScreen((windowX+left) "|" (windowY+top) "|" (right-left) "|" (bottom-top))
+	if !bitmap
+		return []
+	try return focusOnly ? TokenDetectFocus(bitmap, left, top) : TokenDetectDiscs(bitmap, left, top)
+	finally Gdip_DisposeImage(bitmap)
+}
+
+TokenDetectDiscs(bitmap, left := 0, top := 0) {
+	step := 3
+	bitmapWidth := Gdip_GetImageWidth(bitmap), bitmapHeight := Gdip_GetImageHeight(bitmap)
+	columns := bitmapWidth // step, rows := bitmapHeight // step
+	if columns < 6 || rows < 6 || Gdip_LockBits(bitmap, 0, 0, bitmapWidth, bitmapHeight, &stride := 0, &scan := 0, &data := 0, 1)
+		return []
+	grid := Buffer(columns*rows, 0)
+	try {
+		Loop rows {
+			y := A_Index-1
+			Loop columns {
+				x := A_Index-1
+				pixel := NumGet(scan, (1+y*step)*stride+(1+x*step)*4, "UInt")
+				NumPut("UChar", TokenDiscColor(pixel), grid, y*columns+x)
+			}
+		}
+	} finally Gdip_UnlockBits(bitmap, &data)
+
+	visited := Buffer(grid.Size, 0), results := []
+	Loop grid.Size {
+		index := A_Index-1, color := NumGet(grid, index, "UChar")
+		if !color || NumGet(visited, index, "UChar")
+			continue
+		queue := [index], cursor := 1
+		NumPut("UChar", 1, visited, index)
+		xLow := columns, yLow := rows, xHigh := 0, yHigh := 0
+		while cursor <= queue.Length {
+			cell := queue[cursor++], x := Mod(cell, columns), y := cell // columns
+			xLow := Min(xLow, x), yLow := Min(yLow, y), xHigh := Max(xHigh, x), yHigh := Max(yHigh, y)
+			if x > 0
+				TokenDiscEnqueue(queue, grid, visited, cell-1, color)
+			if x+1 < columns
+				TokenDiscEnqueue(queue, grid, visited, cell+1, color)
+			if y > 0
+				TokenDiscEnqueue(queue, grid, visited, cell-columns, color)
+			if y+1 < rows
+				TokenDiscEnqueue(queue, grid, visited, cell+columns, color)
+		}
+		if queue.Length < 18 || xHigh-xLow > 37 || yHigh-yLow > 45
+			continue
+		for trim in [1, 0.81, 0.65] {
+			bottom := yLow+(yHigh-yLow)*trim
+			count := 0, lo := columns, hi := 0, last := yLow
+			for cell in queue {
+				y := cell // columns
+				if y <= bottom {
+					x := Mod(cell, columns), lo := Min(lo, x), hi := Max(hi, x), last := Max(last, y), count++
+				}
+			}
+			width := hi-lo+1, height := last-yLow+1
+			if width < 6 || width > 34 || height < 6 || height > 32 || Max(width,height) > 2.15*Min(width,height)
+				continue
+			fill := count/(width*height)
+			if fill < 0.25 || fill > 0.88
+				continue
+			cx := (lo+hi)/2, cy := (yLow+last)/2
+			if !TokenDiscRim(grid, columns, rows, cx, cy, width/2, height/2, color)
+				continue
+			x := left+cx*step+1, y := top+cy*step+1
+			results.Push({x:x, y:y, ground:y+height*step*0.5, width:width*step, height:height*step, disc:true})
+			break
+		}
+	}
+	return results
+}
+
+TokenDiscEnqueue(queue, grid, visited, index, color) {
+	if !NumGet(visited, index, "UChar") && NumGet(grid, index, "UChar") = color {
+		NumPut("UChar", 1, visited, index)
+		queue.Push(index)
+	}
+}
+
+TokenDiscColor(pixel) {
+	r := (pixel >> 16) & 255, g := (pixel >> 8) & 255, b := pixel & 255
+	bright := Max(r,g,b), dark := Min(r,g,b)
+	if bright <= 59
+		return 1
+	if dark >= 169 && bright-dark <= 55
+		return 2
+	if bright < 100 || bright-dark < 55
+		return 0
+	if r >= g && r >= b
+		return g-b >= 35 ? 3 : b-g >= 35 ? 4 : 5
+	if g >= b
+		return r-b >= 35 ? 6 : b-r >= 35 ? 7 : 8
+	return g-r >= 35 ? 9 : r-g >= 35 ? 10 : 11
+}
+
+TokenDiscSample(grid, columns, rows, x, y) {
+	x := Round(x), y := Round(y)
+	return (x >= 0 && x < columns && y >= 0 && y < rows) ? NumGet(grid, y*columns+x, "UChar") : 0
+}
+
+TokenDiscRim(grid, columns, rows, cx, cy, rx, ry, color) {
+	static spokes := [[1,0],[.924,.383],[.707,.707],[.383,.924],[0,1],[-.383,.924],[-.707,.707],[-.924,.383],
+		[-1,0],[-.924,-.383],[-.707,-.707],[-.383,-.924],[0,-1],[.383,-.924],[.707,-.707],[.924,-.383]]
+	inner := 0, edges := 0, corners := 0
+	for spoke in spokes {
+		x := spoke[1]*rx, y := spoke[2]*ry
+		if TokenDiscSample(grid, columns, rows, cx+x*.8, cy+y*.8) = color {
+			inner++
+			if TokenDiscSample(grid, columns, rows, cx+x*1.2, cy+y*1.2) != color
+				edges++
+		}
+	}
+	if inner < 10 || edges < 9
+		return false
+	for x in [-.88,.88] {
+		for y in [-.88,.88] {
+			if TokenDiscSample(grid, columns, rows, cx+x*rx, cy+y*ry) = color
+				corners++
+		}
+	}
+	return corners <= 1
+}
+
+TokenCreateAnchor(hwnd, profile) {
+	grid := TokenSceneGrid(hwnd, profile)
+	return grid ? TokenSceneReference(grid) : 0
+}
+
+TokenAnchorOffset(hwnd, profile, reference, predictedX, predictedY, variance) {
+	grid := TokenSceneGrid(hwnd, profile)
+	return grid ? TokenSceneOffset(grid, reference, predictedX, predictedY, variance) : 0
+}
+
+TokenSceneGrid(hwnd, profile) {
+	if !WinActive("ahk_id " hwnd) || !GetRobloxClientPos(hwnd) || windowWidth != profile.width || windowHeight != profile.height
+		return 0
+	bitmap := Gdip_BitmapFromScreen(windowX "|" windowY "|" windowWidth "|" windowHeight)
+	if !bitmap
+		return 0
+	try return TokenSceneEdges(bitmap)
+	finally Gdip_DisposeImage(bitmap)
+}
+
+TokenSceneEdges(bitmap) {
+	width := Gdip_GetImageWidth(bitmap), height := Gdip_GetImageHeight(bitmap)
+	scale := Max(4, Ceil(width/320))
+	columns := width//scale, rows := height//scale
+	if columns < 100 || rows < 65
+		return 0
+	small := Gdip_CreateBitmap(columns, rows), graphics := Gdip_GraphicsFromImage(small)
+	Gdip_SetInterpolationMode(graphics, 6)
+	Gdip_DrawImage(graphics, bitmap, 0, 0, columns, rows, 0, 0, width, height)
+	Gdip_DeleteGraphics(graphics)
+	light := Buffer(columns*rows, 0)
+	try {
+		if Gdip_LockBits(small, 0, 0, columns, rows, &stride := 0, &scan := 0, &data := 0, 1)
+			return 0
+		try {
+			Loop rows {
+				y := A_Index-1
+				Loop columns {
+					x := A_Index-1
+					pixel := NumGet(scan, y*stride+x*4, "UInt")
+					r := (pixel >> 16) & 255, g := (pixel >> 8) & 255, b := pixel & 255
+					NumPut("UChar", (54*r+183*g+19*b)//256, light, y*columns+x)
+				}
+			}
+		} finally Gdip_UnlockBits(small, &data)
+	} finally Gdip_DisposeImage(small)
+
+	edges := Buffer(columns*rows, 0)
+	Loop rows-2 {
+		y := A_Index
+		Loop columns-2 {
+			index := y*columns+A_Index
+			dx := NumGet(light, index+1, "UChar")-NumGet(light, index-1, "UChar")
+			dy := NumGet(light, index+columns, "UChar")-NumGet(light, index-columns, "UChar")
+			ax := Abs(dx), ay := Abs(dy)
+			if ax+ay < 32
+				continue
+			orientation := ax > ay*2 ? (dx > 0 ? 1 : 5)
+				: (ay > ax*2 ? (dy > 0 ? 3 : 7) : (dy > 0 ? (dx > 0 ? 2 : 4) : (dx > 0 ? 8 : 6)))
+			NumPut("UChar", orientation, edges, index)
+		}
+	}
+	return {edges:edges, columns:columns, rows:rows, pixelX:width/columns, pixelY:height/rows}
+}
+
+TokenSceneReference(grid) {
+	; Side strips span the field rim and nearby terrain. Upper strips view
+	; walls and other distant features, whose parallax differs from the rim.
+	near := TokenScenePatches(grid, [0.11,0.19,0.27,0.73,0.81,0.89], [0.44,0.54,0.63,0.71])
+	far := TokenScenePatches(grid, [0.16,0.30,0.37,0.44,0.56,0.63,0.70,0.84], [0.20,0.30,0.38])
+	return near.Length >= 4 ? {near:near, far:far} : 0
+}
+
+TokenScenePatches(grid, columns, rows) {
+	patches := []
+	for row in rows {
+		for column in columns {
+			x := Round(column*(grid.columns-1)), y := Round(row*(grid.rows-1))
+			edges := [], quiet := []
+			Loop 13 {
+				py := y+A_Index-7
+				Loop 17 {
+					index := py*grid.columns+x+A_Index-9
+					code := NumGet(grid.edges, index, "UChar")
+					if code {
+						; Isolated pixels are weaker landmarks than connected outlines.
+						if NumGet(grid.edges, index-1, "UChar") = code || NumGet(grid.edges, index+1, "UChar") = code
+							|| NumGet(grid.edges, index-grid.columns, "UChar") = code || NumGet(grid.edges, index+grid.columns, "UChar") = code
+							edges.Push([index,code])
+					} else if !NumGet(grid.edges, index-1, "UChar") && !NumGet(grid.edges, index+1, "UChar")
+						quiet.Push([index,0])
+				}
+			}
+			if edges.Length >= 13 && quiet.Length >= 26
+				patches.Push({edges:TokenSceneSample(edges,18), quiet:TokenSceneSample(quiet,10)})
+		}
+	}
+	return patches
+}
+
+TokenSceneSample(points, limit) {
+	if points.Length <= limit
+		return points
+	sample := []
+	Loop limit
+		sample.Push(points[Floor((A_Index-0.5)*points.Length/limit)+1])
+	return sample
+}
+
+TokenSceneOffset(grid, reference, predictedX, predictedY, variance) {
+	expectedX := Round(predictedX/grid.pixelX), expectedY := Round(predictedY/grid.pixelY)
+	reachX := Min(12, 4+Ceil(5*Sqrt(variance))), reachY := Min(8, 3+Ceil(3*Sqrt(variance)))
+	near := TokenSceneMatch(grid, reference.near, expectedX, expectedY, reachX, reachY, 0.4)
+	if !near
+		return 0
+	far := 0
+	if reference.far.Length >= 4 {
+		far := TokenSceneMatch(grid, reference.far, Round(near.x*0.60), Round(near.y*0.60), 5, 4)
+		; A distant landmark often moves less. Reject disagreement that is
+		; too large for parallax, and use the rim alone if distance is occluded.
+		if far && (Abs(near.x-far.x) > 2+0.75*Abs(near.x) || Abs(near.y-far.y) > 2+0.75*Abs(near.y))
+			return 0
+	}
+	if !far && near.matches*2 < reference.near.Length
+		return 0
+	return {x:near.x*grid.pixelX, y:near.y*grid.pixelY, matches:near.matches, background:!!far}
+}
+
+TokenSceneMatch(grid, patches, expectedX, expectedY, reachX, reachY, coverage := 0.5) {
+	maxX := Max(0, Floor(grid.columns*0.11)-11), maxY := Max(0, Floor(grid.rows*0.19)-9)
+	left := Max(-maxX, expectedX-reachX), right := Min(maxX, expectedX+reachX)
+	top := Max(-maxY, expectedY-reachY), bottom := Min(maxY, expectedY+reachY)
+	minimum := Max(4, Ceil(patches.Length*coverage))
+	best := 0, options := []
+	Loop bottom-top+1 {
+		dy := top+A_Index-1
+		Loop right-left+1 {
+			dx := left+A_Index-1, votes := 0, score := 0
+			offset := dy*grid.columns+dx
+			for patch in patches {
+				edgeHits := TokenSceneHits(grid.edges, patch.edges, offset)
+				if edgeHits*2 < patch.edges.Length
+					continue
+				quietHits := TokenSceneHits(grid.edges, patch.quiet, offset)
+				if quietHits*2 < patch.quiet.Length
+					continue
+				votes++
+				score += edgeHits/patch.edges.Length*0.8 + quietHits/patch.quiet.Length*0.2
+			}
+			if votes < minimum
+				continue
+			candidate := {x:dx, y:dy, matches:votes, score:score}
+			options.Push(candidate)
+			if !best || score > best.score
+				best := candidate
+		}
+	}
+	if !best
+		return 0
+	for option in options {
+		if (Abs(best.x-option.x) > 1 || Abs(best.y-option.y) > 1) && option.score >= best.score*0.93
+			return 0
+	}
+	return best
+}
+
+TokenSceneHits(edges, points, offset) {
+	hits := 0
+	for point in points {
+		actual := NumGet(edges, point[1]+offset, "UChar"), expected := point[2]
+		if actual = expected
+			hits++
+		else if actual && expected && (Abs(actual-expected) = 1 || Abs(actual-expected) = 7)
+			hits += 0.6
+	}
+	return hits
+}
+
+TokenAnchorPosition(shift, origin, estimate, profile, radius, variance) {
+	if !shift
+		return 0
+	offset := TokenScreenToTiles(profile, profile.footX+shift.x, profile.footY+shift.y)
+	if shift.matches < 3 && (Abs(offset[1]) > 0.22 || Abs(offset[2]) > 0.22)
+		return 0
+	x := origin[1]-offset[1], y := origin[2]-offset[2]
+	plausible := 0.45 + 3*Sqrt(variance)
+	return TokenPointSafe(x, y, profile, radius) && (x-estimate[1])**2+(y-estimate[2])**2 <= plausible**2 ? [x, y] : 0
+}
+
+TokenDetectFocus(bitmap, left := 0, top := 0) {
+	static needles := TokenFocusNeedles()
+	results := []
+	for needle in needles {
+		if Gdip_ImageSearch(bitmap, needle[1], &hits := "", , , , , 44, , 1, 4) <= 0
+			continue
+		for point in StrSplit(hits, "`n", "`r") {
+			coords := StrSplit(point, ",")
+			if coords.Length != 2
+				continue
+			x := left+Number(coords[1])+needle[2]/2, y := top+Number(coords[2])+needle[3]/2
+			duplicate := false
+			for hit in results {
+				if Abs(hit.x-x) <= hit.height*0.45 && Abs(hit.y-y) <= hit.height*0.45 {
+					duplicate := true
+					break
+				}
+			}
+			if !duplicate
+				results.Push({x:x, y:y, ground:y+needle[3]*0.5, height:needle[3]})
+		}
+	}
+	return results
+}
+
+TokenFocusNeedles() {
+	path := TokenRoot() "\nm_image_assets\statmonitor\bitmaps.ahk"
+	if !FileExist(path) || !RegExMatch(FileRead(path), 'i)bitmaps\["pBMfocus"\]\s*:=\s*Gdip_BitmapFromBase64\("([^"]+)"\)', &encoded)
+		return []
+	source := Gdip_BitmapFromBase64(encoded[1])
+	if !source
+		return []
+	needles := []
+	for height in [55, 44, 34, 25, 18] {
+		for ratio in [1.0, 0.76, 0.56] {
+			width := Round(height*ratio)
+			mask := Gdip_CreateBitmap(width, height)
+			Loop 8 {
+				y := A_Index / 9.0
+				Loop 8 {
+					x := A_Index / 9.0
+					if ((x-0.5)**2+(y-0.5)**2 > 0.16)
+						continue
+					sx := Round(x*119), sy := Round(y*119)
+					green := TokenTemplateGreen(source, sx, sy)
+					if (green != TokenTemplateGreen(source, sx-4, sy-4) || green != TokenTemplateGreen(source, sx+4, sy-4)
+						|| green != TokenTemplateGreen(source, sx-4, sy+4) || green != TokenTemplateGreen(source, sx+4, sy+4))
+						continue
+					color := green ? 0xff08df08 : 0xff101010
+					Gdip_SetPixel(mask, Round(x*(width-1)), Round(y*(height-1)), color)
+				}
+			}
+			needles.Push([mask, width, height])
+		}
+	}
+	Gdip_DisposeImage(source)
+	return needles
+}
+
+TokenTemplateGreen(bitmap, x, y) => ((Gdip_GetPixel(bitmap, x, y) >> 8) & 255) >= 180
