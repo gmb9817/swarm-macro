@@ -11,7 +11,7 @@ if (location.hostname === "127.0.0.1") {
     const nativeSize = {small:"S",medium:"M",large:"L",extraSmall:"XS",extraLarge:"XL"};
     const nativeSpot = {center:"Center",upperLeft:"Upper Left",upperRight:"Upper Right",lowerLeft:"Lower Left",lowerRight:"Lower Right",upper:"Upper",lower:"Lower",left:"Left",right:"Right"};
     const questKeys = {story:"StoryQuestCheck",polar:"PolarQuestCheck",brown:"BrownQuestCheck",black:"BlackQuestCheck",bucko:"BuckoQuestCheck",riley:"RileyQuestCheck",honey:"HoneyQuestCheck"};
-    const pageSections = {gather:["Gather"],collect:["Collect","Blender"],boost:["Boost"],quest:["Quests"],planter:["Planters","General","Slot 1","Slot 2","Slot 3"],settings:["Settings"]};
+    const pageSections = {collect:["Collect","Blender"],boost:["Boost"],quest:["Quests"],planter:["Planters","General","Slot 1","Slot 2","Slot 3"],settings:["Settings"]};
     const sectionNames = {Gather:"밭별 이동과 복귀",Collect:"수집·전투",Blender:"블렌더",Boost:"부스터와 핫바",Quests:"퀘스트 동작",Planters:"화분과 넥타르",Settings:"캐릭터와 변환",General:"수동 화분 주기","Slot 1":"수동 화분 슬롯 1","Slot 2":"수동 화분 슬롯 2","Slot 3":"수동 화분 슬롯 3"};
     const translated = {None:"사용 안 함",Never:"사용 안 함",Walk:"걸어서",Reset:"리셋",Cannon:"대포",Center:"중앙",Gather:"채집 후",Every:"지정 간격마다",Always:"항상",Comforting:"편안한 넥타르",Motivating:"의욕의 넥타르",Satisfying:"만족의 넥타르",Refreshing:"상쾌한 넥타르",Invigorating:"활력의 넥타르"};
     let schema = {}, values = {}, calibrated = [], baseline = {}, synced = false, saving = Promise.resolve(), busy = false;
@@ -20,6 +20,11 @@ if (location.hostname === "127.0.0.1") {
     const back = (table, value, fallback) => Object.keys(table).find(key => table[key] === value) ?? fallback;
     const flag = v => String(v) === "1";
     const num = (v, fallback) => v === "" || v == null ? fallback : Number(v);
+    const fieldOptionDefaults = {
+      FieldRotateDirection:"None", FieldReturnType:"Walk", FieldPatternReps:"3",
+      FieldSprinklerDist:"10",FieldRotateTimes:"1",FieldPatternShift:"0",FieldPatternInvertFB:"0",
+      FieldPatternInvertLR:"0",FieldDriftCheck:"1"
+    };
 
     async function rpc(path, body) {
       const response = await fetch("/api/" + path, {method: body === undefined ? "GET" : "POST",
@@ -39,7 +44,8 @@ if (location.hostname === "127.0.0.1") {
           field, pattern:back(nativePatterns,values["FieldPattern"+i],"snake"),
           minutes:num(values["FieldUntilMins"+i],10), capacity:num(values["FieldUntilPack"+i],95),
           spot:back(nativeSpot,values["FieldSprinklerLoc"+i],"center"), size:back(nativeSize,values["FieldPatternSize"+i],"medium"),
-          calibrated:calibrated.includes(rawField)
+          calibrated:calibrated.includes(rawField),
+          engine:Object.fromEntries(Object.entries(fieldOptionDefaults).map(([key,initial]) => [key, values[key+i] ?? initial]))
         });
       }
       config.settings.hive = num(values.HiveSlot,6);
@@ -71,6 +77,8 @@ if (location.hostname === "127.0.0.1") {
           ["FieldPattern"+i]:nativePatterns[row.pattern], ["FieldPatternSize"+i]:nativeSize[row.size],
           ["FieldUntilMins"+i]:row.minutes, ["FieldUntilPack"+i]:row.capacity, ["FieldSprinklerLoc"+i]:nativeSpot[row.spot]
         });
+        for (const [key,value] of Object.entries(row.engine ?? {}))
+          if (Object.hasOwn(fieldOptionDefaults,key)) result[key+i] = value;
         if (trackingPatterns.has(row.pattern)) {
           result["FieldRotateDirection"+i] = "None";
           result["FieldPatternShift"+i] = 0;
@@ -183,6 +191,53 @@ if (location.hostname === "127.0.0.1") {
       lock();
     }
 
+    function lockFieldOptions() {
+      const tracking = trackingPatterns.has(editor.elements.pattern.value);
+      for (const input of $("field-engine-options").querySelectorAll("input,select")) {
+        const fixed = tracking && ["FieldRotateDirection","FieldPatternShift"].includes(input.dataset.fieldOption);
+        if (fixed) {
+          if (input.type === "checkbox") input.checked = false;
+          else input.value = "None";
+        }
+        input.disabled = fixed || phase !== "ready";
+      }
+    }
+
+    function loadFieldOptions(row) {
+      const container = $("field-engine-options");
+      container.replaceChildren();
+      for (const [key,initial] of Object.entries(fieldOptionDefaults)) {
+        const entry = schema[key+"1"];
+        if (!entry) continue;
+        const label = document.createElement("label");
+        label.append(entry.label.replace(/^1번 밭 · /,""));
+        const input = document.createElement(entry.type === "choice" ? "select" : "input");
+        input.dataset.fieldOption = key;
+        const value = row.engine?.[key] ?? initial;
+        if (entry.type === "choice") {
+          for (const option of entry.options) input.add(new Option(translated[option] || option,option));
+          input.value = value;
+        } else if (entry.type === "bool") {
+          input.type = "checkbox";
+          input.checked = flag(value);
+        } else {
+          input.type = "number";
+          input.min = entry.options[0];
+          input.max = entry.options[1];
+          input.required = true;
+          input.value = value;
+        }
+        label.append(input);
+        container.append(label);
+      }
+      lockFieldOptions();
+    }
+
+    function readFieldOptions() {
+      return Object.fromEntries([...$("field-engine-options").querySelectorAll("input,select")].map(input =>
+        [input.dataset.fieldOption, input.type === "checkbox" ? String(+input.checked) : input.value]));
+    }
+
     function lock() {
       const locked = !synced || busy || runtime.phase !== "ready";
       document.querySelectorAll("#settings-form input,#settings-form select,#settings-form button,#preference-list input,#collect-grid input,#collect-grid select,#engine-options-form input,#engine-options-form select,#engine-options-form button").forEach(input => {
@@ -197,10 +252,12 @@ if (location.hostname === "127.0.0.1") {
       if (!synced || busy || runtime.phase === "loading") {
         $("start").disabled = $("pause").disabled = $("stop").disabled = true;
       }
+      lockFieldOptions();
     }
 
     async function poll() {
       try {
+        const previouslyReady = runtime.phase === "ready";
         runtime = await rpc("state");
         const visiblePhase = runtime.phase === "loading" ? "ready" : runtime.phase;
         const changed = visiblePhase !== phase;
@@ -211,7 +268,7 @@ if (location.hostname === "127.0.0.1") {
         previousPhase = phase;
         elapsed = runtime.seconds || 0;
         renderRun();
-        if (changed) render();
+        if (changed || previouslyReady !== (runtime.phase === "ready")) render();
         lock();
         const status = [runtime.state,runtime.objective].filter(Boolean).join(" · ");
         if (runtime.phase === "loading") $("phase").textContent = "엔진 준비 중";
@@ -251,6 +308,8 @@ if (location.hostname === "127.0.0.1") {
 
     async function boot() {
       lock();
+      config.queue = [];
+      renderQueue();
       document.title = "Swarm Macro";
       document.querySelectorAll("[data-desktop]").forEach(el => el.hidden = false);
       pages.boost = ["부스트","필드 부스터와 자동 부스트를 설정해요."];
@@ -282,11 +341,11 @@ if (location.hostname === "127.0.0.1") {
         Object.assign(spots,moreSpots);
         editor.elements.calibrated.disabled = true;
         editor.elements.field.addEventListener("change",() => {editor.elements.calibrated.checked = calibrated.includes(nativeFields[editor.elements.field.value]);});
+        editor.elements.pattern.addEventListener("change",lockFieldOptions);
         hydrate();
         baseline = projected();
         synced = true;
         editorDirty = false;
-        config.queue.length ? showEditor(0,false) : closeEditor();
         openPage(page);
         $("engine-options-form").addEventListener("submit",async event => {
           event.preventDefault();
@@ -311,17 +370,19 @@ if (location.hostname === "127.0.0.1") {
             if (page === "collect") renderCollect();
             if (page === "quest") renderPreferences();
             if (page === "settings") fillSettings();
-            if (page === "gather") config.queue.length ? showEditor(0,false) : closeEditor();
             render();
             openPage(page);
             toast("엔진 설정을 저장했어요.");
           } catch (error) { showError(error); }
         });
         await poll();
+        render();
+        lock();
         setInterval(poll,850);
       } catch (error) { showError(error); lock(); }
     }
-    return {boot,save,openPage,command,seconds:() => phase === "ready" ? 0 : runtime.seconds || 0,
+    return {boot,save,openPage,command,loadFieldOptions,readFieldOptions,editable:() => synced && !busy && runtime.phase === "ready",
+      seconds:() => phase === "ready" ? 0 : runtime.seconds || 0,
       task:() => [runtime.state,runtime.objective].filter(Boolean).join(" · ")};
   })();
 }

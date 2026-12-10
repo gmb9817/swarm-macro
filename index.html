@@ -95,6 +95,17 @@
 .engine-group{grid-column:1/-1;min-width:0;display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:14px;padding:14px;border:1px solid #d7dee6;margin:0}
 .engine-group legend{padding:0 6px;font-weight:700}.engine-group label:has([type=checkbox]){display:flex;align-items:center;justify-content:space-between;gap:8px}
 .engine-fold{grid-column:1/-1}.engine-fold summary{padding:12px;cursor:pointer;border:1px solid #d7dee6}
+.page{max-width:1060px;padding-block:19px}.heading{margin-bottom:13px}.heading h1{font-size:23px}
+.bar{height:51px}.run{min-height:37px;height:auto;padding-block:5px}.nav{min-height:36px}
+#gather{display:block}#gather .panel-head,#gather .queue,#gather .empty{border-right:0}
+.field-dialog{width:min(560px,calc(100% - 24px));max-height:calc(100% - 28px);padding:0;border:1px solid #bfcad5;border-radius:8px;background:var(--white);color:var(--ink);box-shadow:0 12px 44px #17202b44}
+.field-dialog::backdrop{background:#20273088}.field-dialog .editor{padding:17px;border:0;margin:0;background:var(--white)}
+.field-dialog .inputs{gap:9px 12px}.field-dialog .editor summary{padding-block:6px}
+.field-dialog .editor details{margin-top:12px}.field-dialog .engine-group{padding:0;border:0}
+.field-dialog .editor .buttons{position:sticky;bottom:0;margin:14px -17px -17px;padding:10px 17px;background:var(--white);border-top:1px solid var(--line)}
+#field-engine-options{margin-top:10px}#field-engine-options label:has([type=checkbox]){display:flex;align-items:center;justify-content:space-between;gap:8px}
+#field-engine-options input[type=checkbox]{width:17px;height:17px;min-height:17px;margin:0}
+@media(max-width:580px){.bar{height:auto;min-height:48px}}
 </style>
 </head>
 <body>
@@ -146,8 +157,8 @@
             <header class="panel-head"><h2 id="queue-title">채집 순서</h2><button type="button" class="button" id="add">＋ 밭 추가</button></header>
             <ol id="queue" class="queue"></ol>
             <p id="empty" class="empty" hidden>밭을 추가하면 여기서 채집 순서를 바꿀 수 있어요.</p>
-            <p class="choose-empty" id="choose" hidden>밭을 선택하면 채집 조건을 수정할 수 있어요.</p>
-            <form id="editor" class="editor" hidden>
+            <dialog id="field-dialog" class="field-dialog" aria-labelledby="editor-title">
+            <form id="editor" class="editor">
               <h3 id="editor-title">밭 설정</h3>
               <div class="inputs">
                 <label>밭<select name="field"></select></label>
@@ -158,14 +169,16 @@
               </div>
               <p class="hint" id="token-hint" hidden>이 채집 방식에는 밭 화면 보정과 이동속도 보정이 필요해요.</p>
               <details>
-                <summary>고급 설정</summary>
+                <summary>이 밭의 세부 설정</summary>
                 <div class="inputs">
                   <label>채집 범위<select name="size"><option value="small">작게</option><option value="medium">보통</option><option value="large">넓게</option></select></label>
                   <label>스프링클러 위치<select name="spot"><option value="center">중앙</option><option value="upperLeft">왼쪽 위</option></select></label>
                 </div>
+                <div id="field-engine-options" class="inputs"></div>
               </details>
               <div class="buttons"><button class="button primary" type="submit">저장</button><button class="button" id="cancel" type="button">취소</button><button class="button text danger" id="remove" type="button">밭 삭제</button></div>
             </form>
+            </dialog>
           </section>
           <section class="panel" id="preferences" hidden aria-labelledby="preferences-title">
             <header class="panel-head"><h2 id="preferences-title"></h2></header>
@@ -309,7 +322,7 @@ if (!config.collect) {
 }
 config.collect.matchIgnore ??= {};
 const $ = id => document.getElementById(id);
-const editor = $("editor"), settingsForm = $("settings-form");
+const editor = $("editor"), fieldDialog = $("field-dialog"), settingsForm = $("settings-form");
 const defaults = {field:"dandelion",pattern:"snake",minutes:10,capacity:95,size:"medium",spot:"center"};
 let page = "gather", editing = null, editorDirty = false, phase = "ready", elapsed = 0, active = 0, startedAt = 0, toastTimeout, lastStep = "", history = [];
 let lastRunSeconds = null;
@@ -345,15 +358,17 @@ function openPage(name) {
 }
 function renderQueue() {
   $("empty").hidden = Boolean(config.queue.length);
+  const locked = phase !== "ready" || Boolean(window.swarm && !window.swarm.editable());
   $("queue").innerHTML = config.queue.map((row,index) => {
     const label = fields[row.field];
     const current = phase !== "ready" && index === active;
     const classes = [current && "active", index === editing && "focused"].filter(Boolean).join(" ");
-    return `<li class="${classes}"><div><strong class="field-name">${label}</strong><span class="field-meta">${sizes[row.size]} · ${spots[row.spot]}</span></div><div class="queue-detail"><strong>${patterns[row.pattern]}</strong><span class="field-meta">${row.minutes}분 · 가방 ${row.capacity}%</span></div><div class="order"><button class="button text" type="button" data-shift="-1" data-index="${index}" aria-label="${label} 순서 올리기" ${index === 0 || phase !== "ready" ? "disabled" : ""}>↑</button><button class="button text" type="button" data-shift="1" data-index="${index}" aria-label="${label} 순서 내리기" ${index === config.queue.length - 1 || phase !== "ready" ? "disabled" : ""}>↓</button><button class="button text" type="button" data-edit="${index}" aria-label="${label} 설정" aria-pressed="${index === editing}" ${phase !== "ready" ? "disabled" : ""}>설정</button></div></li>`;
+    return `<li class="${classes}"><div><strong class="field-name">${label}</strong><span class="field-meta">${sizes[row.size]} · ${spots[row.spot]}</span></div><div class="queue-detail"><strong>${patterns[row.pattern]}</strong><span class="field-meta">${row.minutes}분 · 가방 ${row.capacity}%</span></div><div class="order"><button class="button text" type="button" data-shift="-1" data-index="${index}" aria-label="${label} 순서 올리기" ${index === 0 || locked ? "disabled" : ""}>↑</button><button class="button text" type="button" data-shift="1" data-index="${index}" aria-label="${label} 순서 내리기" ${index === config.queue.length - 1 || locked ? "disabled" : ""}>↓</button><button class="button text" type="button" data-edit="${index}" aria-label="${label} 설정" aria-pressed="${index === editing}" ${locked ? "disabled" : ""}>설정</button></div></li>`;
   }).join("");
-  $("add").disabled = phase !== "ready" || Boolean(window.swarm && config.queue.length >= 3);
+  $("add").disabled = locked || Boolean(window.swarm && config.queue.length >= 3);
 }
 function showEditor(index, focus = true) {
+  if (window.swarm && !window.swarm.editable()) return;
   if (editorDirty) { toast("열려 있는 밭 설정을 먼저 저장하거나 취소해 주세요."); return; }
   editing = index;
   const row = index === -1 ? defaults : config.queue[index];
@@ -363,17 +378,17 @@ function showEditor(index, focus = true) {
   $("remove").hidden = index === -1;
   $("token-hint").hidden = !trackingPatterns.has(row.pattern);
   $("calibration").hidden = !trackingPatterns.has(row.pattern);
-  $("choose").hidden = true;
-  editor.hidden = false;
+  editor.querySelector("details").open = false;
+  window.swarm?.loadFieldOptions(row);
   renderQueue();
+  if (!fieldDialog.open) fieldDialog.showModal();
   if (focus) editor.elements.field.focus();
 }
 function closeEditor() {
   const trigger = editing === -1 ? $("add") : document.querySelector(`[data-edit="${editing}"]`);
   editing = null;
   editorDirty = false;
-  editor.hidden = true;
-  $("choose").hidden = false;
+  if (fieldDialog.open) fieldDialog.close();
   if (trigger && !trigger.disabled) trigger.focus();
 }
 function fillSettings() {
@@ -554,6 +569,7 @@ function render() {
 document.querySelectorAll("[data-page],[data-open]").forEach(button => button.addEventListener("click",() => openPage(button.dataset.page || button.dataset.open)));
 $("add").addEventListener("click",() => showEditor(-1));
 $("cancel").addEventListener("click",closeEditor);
+fieldDialog.addEventListener("cancel",event => { event.preventDefault(); closeEditor(); });
 $("remove").addEventListener("click",() => {
   if (phase !== "ready" || editing === null || editing < 0) return;
   config.queue.splice(editing,1);
@@ -593,8 +609,9 @@ document.addEventListener("invalid",event => {
 editor.addEventListener("submit",async event => {
   event.preventDefault();
   if (phase !== "ready" || editing === null) return;
-  const data = Object.fromEntries(new FormData(editor));
+  const data = Object.fromEntries(Object.keys(defaults).map(name => [name,editor.elements[name].value]));
   const row = {...data,minutes:Number(data.minutes),capacity:Number(data.capacity),calibrated:editor.elements.calibrated.checked};
+  if (window.swarm) row.engine = window.swarm.readFieldOptions();
   if (editing === -1) config.queue.push(row);
   else config.queue[editing] = row;
   const index = editing === -1 ? config.queue.length - 1 : editing;
@@ -667,7 +684,6 @@ $("start").addEventListener("click",() => {
   phase = "running";
   startedAt = performance.now();
   lastStep = "";
-  showEditor(active,false);
   log(resuming ? "실행을 재개했어요." : "실행을 시작했어요.");
   render();
   $("pause").focus();
@@ -688,7 +704,6 @@ $("stop").addEventListener("click",() => {
   if (window.swarm) { window.swarm.command("stop"); return; }
   lastRunSeconds = runSeconds();
   phase = "ready"; elapsed = 0; active = 0;
-  showEditor(active,false);
   log("실행을 정지했어요.");
   render();
   $("start").focus();
@@ -724,11 +739,10 @@ setInterval(() => {
   if (phase !== "running") return;
   const cycle = Math.floor(runSeconds() / 24);
   const next = cycle % config.queue.length;
-  if (next !== active) { active = next; showEditor(active,false); }
+  if (next !== active) { active = next; renderQueue(); }
   renderRun();
 },500);
 render();
-if (config.queue.length) showEditor(0,false);
 window.swarm?.boot();
 </script>
 </body>

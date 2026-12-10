@@ -13,7 +13,10 @@ $singleton = New-Object Threading.Mutex($false, "Local\SwarmDesktop-$hash")
 
 function Open-Dashboard([string]$url) {
     if ($NoWindow) { return }
-    if (Test-Path $edge) { Start-Process -FilePath $edge -ArgumentList "--app=$url" }
+    if (Test-Path $edge) {
+        $desktopProfile = Join-Path $settingsPath 'desktop-edge'
+        Start-Process -FilePath $edge -ArgumentList ('--user-data-dir="'+$desktopProfile+'" --no-first-run --window-size=920,680 --app='+$url)
+    }
     else { Start-Process $url }
 }
 
