@@ -5,7 +5,7 @@ TokenGatherCycle(mode := "Token") {
 	global FieldName, FieldSprinklerLoc, FieldRotateDirection, FieldPatternShift, TokenCorrectionEnabled
 	global size, TokenOwnerHwnd
 	static movementUncertain := false, anchor := 0, anchorOrigin := [], anchorVariance := 0.0, sweepDirection := 0
-	static startAnchor := 0
+	static startAnchor := 0, poseTrusted := false
 	static position := [0.0, 0.0], variance := 0.0
 	static nextReferenceCheck := 0, referenceVisible := false, nextFocusCheck := 0
 	static recentAttempts := [], blockedSince := 0, returnRequested := false, returnAttempt := 0, retryAt := 0
@@ -35,12 +35,14 @@ TokenGatherCycle(mode := "Token") {
 	radius := wholeField ? Sqrt(Max(Abs(profile.left),Abs(profile.right))**2+Max(Abs(profile.back),Abs(profile.front))**2)+1 : Min(3, size*2)
 	if A_TickCount >= nextReferenceCheck {
 		referenceVisible := false
+		poseTrusted := false
 		if !anchor && !movementUncertain {
 			anchor := TokenCreateAnchor(hwnd, profile, position)
 			if anchor {
 				anchorOrigin := position.Clone(), anchorVariance := variance
 				if wholeField && anchor.HasOwnProp("ground")
 					startAnchor := anchor
+				poseTrusted := anchor.HasOwnProp("ground")
 				referenceVisible := true
 			}
 		} else if anchor {
@@ -66,6 +68,7 @@ TokenGatherCycle(mode := "Token") {
 				variance := anchorVariance+(shift.HasOwnProp("delta") ? 0.14 : 0.1)**2
 				movementUncertain := false
 				referenceVisible := true
+				poseTrusted := shift.HasOwnProp("delta") && variance <= 0.12
 				patchCount := shift.HasOwnProp("delta") ? anchor.ground.Length : anchor.near.Length
 				if wholeField && (shift.background || shift.matches*4 >= patchCount*3)
 					&& ((position[1]-anchorOrigin[1])**2+(position[2]-anchorOrigin[2])**2 > 1.5**2) {
@@ -138,7 +141,8 @@ TokenGatherCycle(mode := "Token") {
 					candidates := TokenDetectDiscs(frame.bitmap, frame.left, frame.top)
 					scanCount := candidates.Length
 					if mode = "Hunt"
-						candidates := FieldTrackTokens(candidates, position, profile, &tracks, A_TickCount, ++sightings, &nearUnverified)
+						candidates := FieldTrackTokens(candidates, position, profile, &tracks, A_TickCount, ++sightings,
+							&nearUnverified, poseTrusted)
 					verifiedCount := candidates.Length
 					target := TokenChoose(candidates, position, profile, radius, margin, recentAttempts, mode = "Hunt" ? 0.28 : 0.45, &decision)
 					if !target && !(mode = "Hunt" && A_Index < 3 && nearUnverified && (verifyFrames || A_TickCount >= nextVerify))
@@ -178,12 +182,18 @@ TokenGatherCycle(mode := "Token") {
 				TokenGatherTrace("Sweeping " Round(Abs(target[1][2]),2) " tiles" (wholeField ? " inside the marked field." : " inside the " radius "-tile radius."), "sweep")
 			}
 		}
+		if action = "target" && decision && decision.target && decision.target.token.HasOwnProp("location3d") {
+			point := decision.target.token.location3d
+			TokenGatherTrace("Token pose (tiles): x=" Round(point.x,2) ", y=" Round(point.y,2) ", z=" Round(point.z,2)
+				", baseline=" Round(point.baseline,2) ", ray mismatch=" Round(point.error,2) ".", "token-depth", 1250)
+		}
 		if mode = "Hunt" && action = "target" && target.Length = 2 {
 			xStep := target[1][1] = 1 ? target[1][2] : target[2][2]
 			yStep := target[1][1] = 2 ? target[1][2] : target[2][2]
 			diagonal := FieldDiagonalLeg(xStep, yStep)
 			if !TokenPointSafe(position[1]+diagonal[1], position[2]+diagonal[2], profile, radius, margin)
 				break
+			poseTrusted := false
 			if !TokenWalkVector(hwnd, diagonal, position, &variance) {
 				movementUncertain := true, blockedSince := A_TickCount, nextReferenceCheck := 0
 				variance := Max(variance, 0.36)
@@ -192,9 +202,14 @@ TokenGatherCycle(mode := "Token") {
 			}
 			moved := true
 			TokenGatherTrace("Following a verified token diagonally; scanning again from the new position.", "target-moved", 750)
+			if profile.camera && Abs(diagonal[1])*Sqrt(2) >= 1.10 {
+				nextReferenceCheck := 0
+				break
+			}
 			continue
 		}
 		partial := false
+		travelStart := position.Clone()
 		for leg, step in target {
 			if A_TickCount >= deadline || !WinActive("ahk_id " hwnd) {
 				if action = "target"
@@ -213,6 +228,7 @@ TokenGatherCycle(mode := "Token") {
 				break 2
 			}
 			inputDelay := A_TickCount-scanStart
+			poseTrusted := false
 			if !TokenWalkStep(hwnd, axis, amount, position, &variance) {
 				movementUncertain := true, blockedSince := A_TickCount
 				variance := Max(variance, 0.36)
@@ -229,7 +245,8 @@ TokenGatherCycle(mode := "Token") {
 			recentAttempts.Push({x:position[1], y:position[2], tick:A_TickCount})
 		else if action = "return"
 			break
-		else if mode = "Roam" && Abs(target[1][2]) > 1.85 {
+		if (mode = "Roam" && Abs(target[1][2]) > 1.85)
+			|| (mode = "Hunt" && profile.camera && (position[1]-travelStart[1])**2+(position[2]-travelStart[2])**2 >= 1.10**2) {
 			nextReferenceCheck := 0
 			break
 		}
@@ -285,7 +302,7 @@ TokenProfile(field, width, height) {
 	origin := projection ? ProjectGroundPixel(projection,values[1],values[2]) : 0
 	return {width:width, height:height, footX:values[1], footY:values[2], xx:values[3], xy:values[4], yx:values[5], yy:values[6],
 		det:det, left:values[7], right:values[8], back:values[9], front:values[10],
-		projection:projection, groundOrigin:origin}
+		projection:projection, groundOrigin:origin, camera:origin ? GroundCameraPose(projection) : 0}
 }
 
 TokenRoot() {
@@ -359,6 +376,8 @@ TokenChoose(candidates, position, profile, radius, margin := 0, recentAttempts?,
 			recentAttempts.RemoveAt(1)
 	}
 	for token in candidates {
+		if token.HasOwnProp("edgeOn") && token.edgeOn && !token.HasOwnProp("tracked")
+			continue
 		if TokenAvatarOverlap(profile,token) {
 			if report
 				report.avatar++
@@ -565,6 +584,16 @@ TokenDetectDiscs(bitmap, left := 0, top := 0) {
 		}
 		if queue.Length < 18 || xHigh-xLow > 37 || yHigh-yLow > 45
 			continue
+		blockWidth := xHigh-xLow+1, blockHeight := yHigh-yLow+1
+		if color = 3 && blockHeight >= 12 && blockHeight <= 30
+			&& blockWidth >= 3 && blockWidth <= blockHeight*0.52
+			&& queue.Length >= 0.44*blockWidth*blockHeight {
+			x := left+(xLow+xHigh)*step/2+1, y := top+(yLow+yHigh)*step/2+1
+			edge := {x:x, y:y, ground:y+blockHeight*step/2, width:blockWidth*step, height:blockHeight*step,
+				disc:true, color:color, edgeOn:true}
+			goldDiscs.Push(edge)
+			continue
+		}
 		for trim in [1, 0.81, 0.65] {
 			bottom := yLow+(yHigh-yLow)*trim
 			count := 0, lo := columns, hi := 0, last := yLow
@@ -592,8 +621,13 @@ TokenDetectDiscs(bitmap, left := 0, top := 0) {
 			break
 		}
 	}
-	if goldDiscs.Length
+	if goldDiscs.Length {
 		TokenMarkGoldDiscs(bitmap,goldDiscs,left,top)
+		for disc in goldDiscs {
+			if disc.HasOwnProp("edgeOn") && disc.HasOwnProp("goldRim") && disc.goldRim
+				results.Push(disc)
+		}
+	}
 	return results
 }
 
@@ -612,13 +646,17 @@ TokenMarkGoldDiscs(bitmap, discs, left, top) {
 						continue
 					pixel := NumGet(scan,y*stride+x*4,"UInt")
 					r := (pixel >> 16)&255, g := (pixel >> 8)&255, b := pixel&255
-					if r >= 200 && g >= 125 && g <= 233 && r-g >= 6 && g-b >= 90
+					if r >= 175 && g >= 125 && g <= 235 && r-g >= 10 && g-b >= 85
 						bright++
-					else if r >= 72 && r <= 175 && g >= 49 && g <= 130 && r-g >= 11 && g-b >= 45
+					else if r >= 65 && r <= 185 && g >= 45 && g <= 135 && r-g >= 10 && g-b >= 35
 						dark++
 				}
 			}
-			disc.goldFace := bright >= 7 && dark >= 12
+			disc.goldFace := bright >= 7 && dark >= 8
+			if disc.HasOwnProp("edgeOn") {
+				disc.goldRim := bright+dark >= 18 && bright >= 5
+				disc.goldFace := false
+			}
 		}
 	} finally Gdip_UnlockBits(bitmap,&data)
 }

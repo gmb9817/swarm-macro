@@ -36,7 +36,7 @@ FieldDiagonalLeg(dx, dy) {
 }
 
 ; A token spins around its own center. Bees and effects can have similar colors and outlines.
-FieldTrackTokens(candidates, position, profile, &tracks, tick, frameNumber, &nearUnverified := false) {
+FieldTrackTokens(candidates, position, profile, &tracks, tick, frameNumber, &nearUnverified := false, poseTrusted := false) {
 	nearUnverified := false
 	index := tracks.Length
 	while index {
@@ -45,6 +45,7 @@ FieldTrackTokens(candidates, position, profile, &tracks, tick, frameNumber, &nea
 		index--
 	}
 	verified := []
+	camera := poseTrusted && profile.HasOwnProp("camera") ? profile.camera : 0
 	for candidate in candidates {
 		delta := TokenTargetDelta(profile, candidate.x, candidate.ground)
 		if !delta || !candidate.HasOwnProp("width") || !candidate.HasOwnProp("height") || candidate.height <= 0
@@ -57,16 +58,20 @@ FieldTrackTokens(candidates, position, profile, &tracks, tick, frameNumber, &nea
 		near := delta[1]**2+delta[2]**2 <= 3.25**2
 		color := candidate.HasOwnProp("color") ? candidate.color : 0
 		goldFace := candidate.HasOwnProp("goldFace") && candidate.goldFace
+		edgeOn := candidate.HasOwnProp("edgeOn") && candidate.edgeOn
+		view := camera ? TokenDepthView(candidate,position,profile,tick) : 0
 		best := 0, closest := 0.36**2
 		for track in tracks {
 			distance := (track.x-x)**2+(track.y-y)**2
-			if track.frame != frameNumber && track.color = color && tick-track.last <= 420
+			gap := track.edgeSeen && goldFace || edgeOn && track.goldFaces ? 600 : 420
+			if track.frame != frameNumber && track.color = color && tick-track.last <= gap
 				&& (track.originX-x)**2+(track.originY-y)**2 <= 0.39**2 && distance <= closest
 				best := track, closest := distance
 		}
 		if !best {
 			tracks.Push({x:x,y:y,originX:x,originY:y,color:color,last:tick,frame:frameNumber,first:tick,
-				minAspect:aspect,maxAspect:aspect,height:candidate.height,sightings:1,goldFaces:(goldFace ? 1 : 0),verifiedUntil:0})
+				minAspect:aspect,maxAspect:aspect,height:candidate.height,sightings:1,goldFaces:(goldFace ? 1 : 0),
+				edgeSeen:edgeOn, verifiedUntil:0, depthView:view})
 			nearUnverified := nearUnverified || near
 			continue
 		}
@@ -76,22 +81,47 @@ FieldTrackTokens(candidates, position, profile, &tracks, tick, frameNumber, &nea
 			best.first := tick, best.minAspect := aspect, best.maxAspect := aspect
 			best.height := candidate.height, best.sightings := 1, best.verifiedUntil := 0
 			best.goldFaces := goldFace ? 1 : 0
+			best.edgeSeen := edgeOn
 			best.originX := x, best.originY := y
 		} else {
 			best.sightings++
 			best.goldFaces += goldFace ? 1 : 0
+			best.edgeSeen := best.edgeSeen || edgeOn
 			best.minAspect := Min(best.minAspect,aspect), best.maxAspect := Max(best.maxAspect,aspect)
 			strongSpin := best.sightings = 2 && candidate.height >= 28 && heightRatio <= 1.16
 				&& (best.originX-x)**2+(best.originY-y)**2 <= 0.14**2
 				&& best.maxAspect >= 1.30*best.minAspect
-			if ((best.goldFaces >= 2 || strongSpin) && tick-best.first >= 70)
-				|| (best.sightings >= 3 && tick-best.first >= 110 && best.maxAspect >= 1.23*best.minAspect)
+			canConfirm := !best.edgeSeen || best.goldFaces >= 1
+			if canConfirm && (((best.goldFaces >= 2 || strongSpin) && tick-best.first >= 70)
+				|| (best.sightings >= 3 && tick-best.first >= 110 && best.maxAspect >= 1.23*best.minAspect))
 				best.verifiedUntil := tick+380
 		}
-		if best.verifiedUntil > tick
+		if view {
+			previous := best.depthView
+			if !previous || tick-previous.tick > 950 {
+				best.depthView := view
+			} else if best.verifiedUntil > tick {
+				location := GroundTriangulate(camera,previous,view)
+				; The 3D point should still agree with the disc's apparent foot on the field.
+				if location && (location.x-x)**2+(location.y-y)**2 <= 0.60**2
+					candidate.location3d := location
+			}
+		}
+		if best.verifiedUntil > tick {
+			candidate.tracked := true
 			verified.Push(candidate)
+		}
 		else if best.sightings < 3
 			nearUnverified := nearUnverified || near
 	}
 	return verified
+}
+
+TokenDepthView(candidate, position, profile, tick) {
+	floor := ProjectGroundPixel(profile.projection,candidate.x,candidate.y)
+	if !floor
+		return 0
+	origin := profile.groundOrigin, camera := profile.camera
+	return {floorX:floor.x+position[1]-origin.x, floorY:floor.y+position[2]-origin.y,
+		cameraX:camera.x+position[1]-origin.x, cameraY:camera.y+position[2]-origin.y, tick:tick}
 }

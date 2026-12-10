@@ -71,6 +71,64 @@ GroundTileToPixel(map, x, y) {
 	return {x:pixelX, y:pixelY}
 }
 
+; Recover the pose for a centered pinhole camera with square pixels and zero skew.
+GroundCameraPose(map) {
+	h := map.h
+	columns := [[h[5]-h[6]*h[8], h[6]*h[7]-h[4], h[4]*h[8]-h[5]*h[7]],
+		[h[3]*h[8]-h[2], h[1]-h[3]*h[7], h[2]*h[7]-h[1]*h[8]],
+		[h[2]*h[6]-h[3]*h[5], h[3]*h[4]-h[1]*h[6], h[1]*h[5]-h[2]*h[4]]]
+	for column in columns {
+		column[1] := map.width*column[1]+(map.centerX-map.width/2)*column[3]
+		column[2] := map.height*column[2]+(map.centerY-map.height/2)*column[3]
+	}
+	u := columns[1], v := columns[2], t := columns[3]
+	crossDepth := 2*u[3]*v[3], depthDifference := u[3]**2-v[3]**2
+	depthStrength := crossDepth**2+depthDifference**2
+	if depthStrength < 0.000000000000001 || Abs(t[3]) < 0.0000001
+		return 0
+	crossPixel := 2*(u[1]*v[1]+u[2]*v[2])
+	pixelDifference := u[1]**2+u[2]**2-v[1]**2-v[2]**2
+	focalSquared := -(crossDepth*crossPixel+depthDifference*pixelDifference)/depthStrength
+	if focalSquared < (map.height*0.35)**2 || focalSquared > (map.width*2.5)**2
+		return 0
+	focal := Sqrt(focalSquared)
+	for column in columns {
+		column[1] /= focal, column[2] /= focal
+	}
+	normU := GroundDot(u,u), normV := GroundDot(v,v)
+	scaleSquared := (normU+normV)/2
+	if scaleSquared <= 0 || Abs(normU-normV) > scaleSquared*0.12 || Abs(GroundDot(u,v)) > scaleSquared*0.06
+		return 0
+	up := [u[2]*v[3]-u[3]*v[2], u[3]*v[1]-u[1]*v[3], u[1]*v[2]-u[2]*v[1]]
+	z := (t[3] > 0 ? -1 : 1)*GroundDot(up,t)/(scaleSquared*Sqrt(scaleSquared))
+	return z >= 1 && z <= 80 ? {x:-GroundDot(u,t)/scaleSquared, y:-GroundDot(v,t)/scaleSquared, z:z, focal:focal} : 0
+}
+
+GroundDot(a,b) => a[1]*b[1]+a[2]*b[2]+a[3]*b[3]
+
+; The views share orientation and height, but the camera has translated with the player.
+GroundTriangulate(camera, a, b) {
+	cameraDx := b.cameraX-a.cameraX, cameraDy := b.cameraY-a.cameraY
+	baselineSquared := cameraDx**2+cameraDy**2
+	if baselineSquared < 1.10**2
+		return 0
+	floorDx := b.floorX-a.floorX, floorDy := b.floorY-a.floorY
+	denomX := floorDx-cameraDx, denomY := floorDy-cameraDy
+	denom := denomX**2+denomY**2
+	if denom < baselineSquared*0.65
+		return 0
+	fraction := (floorDx*denomX+floorDy*denomY)/denom
+	error := Sqrt((floorDx-fraction*denomX)**2+(floorDy-fraction*denomY)**2)
+	z := camera.z*fraction
+	; With independent viewport rounding either ray can land slightly above or below the ground.
+	if z < -0.12 || z > Min(1.65,camera.z*0.45) || error > 0.16
+		return 0
+	fraction := Max(0,fraction)
+	return {x:(a.floorX+b.floorX)*(1-fraction)/2+(a.cameraX+b.cameraX)*fraction/2,
+		y:(a.floorY+b.floorY)*(1-fraction)/2+(a.cameraY+b.cameraY)*fraction/2,
+		z:Max(0,z), error:error, baseline:Sqrt(baselineSquared)}
+}
+
 ReadGroundProjection(path, field, width, height) {
 	if IniRead(path,field,"GroundViewport","") != width "x" height
 		return 0
