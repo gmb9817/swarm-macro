@@ -30,8 +30,8 @@ FieldCoverageStep(position, profile, margin, spacing, &route, stride := 1.85) {
 
 FieldBoundedLeg(distance, limit := 1.85) => Max(-limit, Min(limit, distance))
 
-FieldDiagonalLeg(dx, dy) {
-	component := Min(Abs(dx), Abs(dy), 1.85/Sqrt(2))
+FieldDiagonalLeg(dx, dy, limit := 1.85) {
+	component := Min(Abs(dx), Abs(dy), limit/Sqrt(2))
 	return [dx>0 ? component : -component, dy>0 ? component : -component]
 }
 
