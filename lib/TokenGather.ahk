@@ -110,7 +110,8 @@ TokenGatherCycle(mode := "Token") {
 	blockedSince := 0, returnAttempt := 0, retryAt := 0
 	moved := false
 	deadline := A_TickCount + 1600
-	Loop 2 {
+	verifyFrames := 0
+	Loop (mode = "Hunt" ? 3 : 2) {
 		if A_TickCount >= deadline || !WinActive("ahk_id " hwnd)
 			break
 		margin := 0.12 + Sqrt(variance)
@@ -131,7 +132,7 @@ TokenGatherCycle(mode := "Token") {
 			; field, a reachable token can be farther than the start radius.
 			scanRadius := mode = "Hunt" ? 4 : radius + Sqrt(position[1]**2+position[2]**2)
 			frame := TokenCaptureFrame(hwnd, profile, scanRadius)
-			target := 0, scanCount := 0, verifiedCount := 0, nearUnverified := false
+			target := 0, scanCount := 0, verifiedCount := 0, nearUnverified := false, decision := 0
 			if frame {
 				try {
 					candidates := TokenDetectDiscs(frame.bitmap, frame.left, frame.top)
@@ -139,26 +140,31 @@ TokenGatherCycle(mode := "Token") {
 					if mode = "Hunt"
 						candidates := FieldTrackTokens(candidates, position, profile, &tracks, A_TickCount, ++sightings, &nearUnverified)
 					verifiedCount := candidates.Length
-					target := TokenChoose(candidates, position, profile, radius, margin, recentAttempts, mode = "Hunt" ? 0.28 : 0.45)
-					if !target && !(nearUnverified && A_TickCount >= nextVerify)
+					target := TokenChoose(candidates, position, profile, radius, margin, recentAttempts, mode = "Hunt" ? 0.28 : 0.45, &decision)
+					if !target && !(mode = "Hunt" && A_Index < 3 && nearUnverified && (verifyFrames || A_TickCount >= nextVerify))
 						&& A_TickCount >= nextFocusCheck && A_TickCount+150 < deadline {
 						nextFocusCheck := A_TickCount+1700
-						focus := TokenDetectFocus(frame.bitmap, frame.left, frame.top)
-						scanCount += focus.Length
-						target := TokenChoose(focus, position, profile, radius, margin, recentAttempts)
+						icons := mode = "Hunt" ? TokenDetectFocus(frame.bitmap, frame.left, frame.top, profile.footX, profile.footY)
+							: TokenDetectFocus(frame.bitmap, frame.left, frame.top)
+						scanCount += icons.Length
+						if icons.Length {
+							verifiedCount += icons.Length
+							target := TokenChoose(icons, position, profile, radius, margin, recentAttempts, 0.45, &decision)
+						}
 					}
 				} finally Gdip_DisposeImage(frame.bitmap)
 			}
 			action := "target"
 			if !target {
-				reason := verifiedCount ? "candidates had no usable route" : scanCount ? "outline not verified" : "no token outline"
-				TokenGatherTrace("No target: " reason " (" scanCount " detections, "
+				reason := verifiedCount ? TokenDecisionSummary(decision) : scanCount ? "outline not verified" : "no token outline"
+				TokenGatherTrace("No target: " reason " (" scanCount " detections, " verifiedCount " eligible for routing, "
 					(A_TickCount-scanStart) " ms).", "no-target", 1000)
 				if moved
 					break
 				if mode = "Hunt" {
-					if nearUnverified && A_TickCount >= nextVerify {
+					if nearUnverified && A_Index < 3 && (verifyFrames || A_TickCount >= nextVerify) {
 						nextVerify := A_TickCount+650
+						verifyFrames++
 						Sleep 75
 						continue
 					}
@@ -342,49 +348,88 @@ TokenSweep(position, profile, radius, margin, &direction) {
 	return 0
 }
 
-TokenChoose(candidates, position, profile, radius, margin := 0, recentAttempts?, minDistance := 0.45) {
+TokenChoose(candidates, position, profile, radius, margin := 0, recentAttempts?, minDistance := 0.45, &decision?) {
 	best := 0, nearest := 999
+	componentFloor := minDistance < 0.4 ? 0.16 : 0.24
+	report := IsSetRef(&decision) ? {avatar:0, projection:0, close:0, boundary:0, recent:0, route:0, target:0} : 0
+	if report
+		decision := report
 	if IsSet(recentAttempts) {
 		while recentAttempts.Length && A_TickCount-recentAttempts[1].tick > 1400
 			recentAttempts.RemoveAt(1)
 	}
 	for token in candidates {
-		; The collector, avatar and on-hit effects can form a disc on top of the player.
-		if token.HasOwnProp("disc") && Abs(token.x-profile.footX) <= 28
-			&& token.y >= profile.footY-68 && token.y <= profile.footY-9
-			&& token.ground >= profile.footY-38 && token.ground <= profile.footY+14
+		if TokenAvatarOverlap(profile,token) {
+			if report
+				report.avatar++
 			continue
+		}
 		delta := TokenTargetDelta(profile, token.x, token.ground)
-		if !delta
+		if !delta {
+			if report
+				report.projection++
 			continue
+		}
 		dx := Round(delta[1], 2), dy := Round(delta[2], 2)
-		if Abs(dx) < 0.24
+		if Abs(dx) < componentFloor
 			dx := 0
-		if Abs(dy) < 0.24
+		if Abs(dy) < componentFloor
 			dy := 0
 		distance := dx*dx + dy*dy
-		if distance < minDistance**2 || distance >= nearest
+		if distance < minDistance**2 {
+			if report
+				report.close++
+			continue
+		}
+		if distance >= nearest
 			continue
 		x := position[1]+dx, y := position[2]+dy
-		if !TokenPointSafe(x, y, profile, radius, margin)
+		if !TokenPointSafe(x, y, profile, radius, margin) {
+			if report
+				report.boundary++
 			continue
-		if IsSet(recentAttempts) && TokenRecentlyApproached(x, y, recentAttempts)
+		}
+		if IsSet(recentAttempts) && TokenRecentlyApproached(x, y, recentAttempts) {
+			if report
+				report.recent++
 			continue
+		}
 		if TokenPointSafe(x, position[2], profile, radius, margin)
 			path := [[1, dx], [2, dy]]
 		else if TokenPointSafe(position[1], y, profile, radius, margin)
 			path := [[2, dy], [1, dx]]
-		else
+		else {
+			if report
+				report.route++
 			continue
+		}
 		steps := []
 		for step in path {
 			if step[2]
 				steps.Push(step)
 		}
-		if steps.Length
+		if steps.Length {
 			best := steps, nearest := distance
+			if report
+				report.target := {token:token, x:x, y:y}
+		}
 	}
 	return best
+}
+
+TokenAvatarOverlap(profile, token) {
+	; Ignore shapes over the character and their equipment near the projected foot.
+	if !token.HasOwnProp("disc")
+		return false
+	dx := token.x-profile.footX, dy := token.y-profile.footY
+	return (dx/60)**2+((dy+32)/48)**2 <= 1
+		&& token.ground >= profile.footY-46 && token.ground <= profile.footY+20
+}
+
+TokenDecisionSummary(decision) {
+	return "avatar overlap " decision.avatar ", too close " decision.close
+		. ", boundary " decision.boundary ", recently approached " decision.recent
+		. ", projection " decision.projection ", route " decision.route
 }
 
 TokenRecentlyApproached(x, y, attempts) {
@@ -498,6 +543,7 @@ TokenDetectDiscs(bitmap, left := 0, top := 0) {
 	} finally Gdip_UnlockBits(bitmap, &data)
 
 	results := []
+	goldDiscs := []
 	Loop grid.Size {
 		index := A_Index-1, color := NumGet(grid, index, "UChar")
 		if !color || NumGet(visited, index, "UChar")
@@ -538,11 +584,43 @@ TokenDetectDiscs(bitmap, left := 0, top := 0) {
 			if !TokenDiscRim(grid, columns, rows, cx, cy, width/2, height/2, color)
 				continue
 			x := left+cx*step+1, y := top+cy*step+1
-			results.Push({x:x, y:y, ground:y+height*step*0.5, width:width*step, height:height*step, disc:true})
+			disc := {x:x, y:y, ground:y+height*step*0.5, width:width*step, height:height*step,
+				disc:true, color:color}
+			results.Push(disc)
+			if color = 3 && disc.height >= 26
+				goldDiscs.Push(disc)
 			break
 		}
 	}
+	if goldDiscs.Length
+		TokenMarkGoldDiscs(bitmap,goldDiscs,left,top)
 	return results
+}
+
+TokenMarkGoldDiscs(bitmap, discs, left, top) {
+	width := Gdip_GetImageWidth(bitmap), height := Gdip_GetImageHeight(bitmap)
+	if Gdip_LockBits(bitmap,0,0,width,height,&stride:=0,&scan:=0,&data:=0,1)
+		return
+	try {
+		for disc in discs {
+			bright := 0, dark := 0
+			for dy in [-0.34,-0.25,-0.15,0,0.15,0.25,0.34] {
+				y := Round(disc.y-top+dy*disc.height)
+				for dx in [-0.34,-0.25,-0.15,0,0.15,0.25,0.34] {
+					x := Round(disc.x-left+dx*disc.width)
+					if x < 0 || x >= width || y < 0 || y >= height
+						continue
+					pixel := NumGet(scan,y*stride+x*4,"UInt")
+					r := (pixel >> 16)&255, g := (pixel >> 8)&255, b := pixel&255
+					if r >= 200 && g >= 125 && g <= 233 && r-g >= 6 && g-b >= 90
+						bright++
+					else if r >= 72 && r <= 175 && g >= 49 && g <= 130 && r-g >= 11 && g-b >= 45
+						dark++
+				}
+			}
+			disc.goldFace := bright >= 7 && dark >= 12
+		}
+	} finally Gdip_UnlockBits(bitmap,&data)
 }
 
 TokenDiscEnqueue(queue, grid, visited, index, color) {
@@ -870,11 +948,25 @@ TokenAnchorPosition(shift, origin, estimate, profile, radius, variance) {
 	return TokenPointSafe(x, y, profile, radius) && (x-estimate[1])**2+(y-estimate[2])**2 <= plausible**2 ? [x, y] : 0
 }
 
-TokenDetectFocus(bitmap, left := 0, top := 0) {
+TokenDetectFocus(bitmap, left := 0, top := 0, footX?, footY?) {
 	static needles := TokenFocusNeedles()
 	results := []
+	frame := GdipSearchFrame(bitmap)
+	try {
+		if !frame.data
+			return results
+		x1 := IsSet(footX) ? Max(0,Floor(footX-left-155)) : 0
+		y1 := IsSet(footY) ? Max(0,Floor(footY-top-105)) : 0
+		x2 := IsSet(footX) ? Min(frame.width,Ceil(footX-left+155)) : frame.width
+		y2 := IsSet(footY) ? Min(frame.height,Ceil(footY-top+100)) : frame.height
+		return TokenFindFocus(frame, needles, left, top, x1, y1, x2, y2)
+	} finally frame.Close()
+}
+
+TokenFindFocus(frame, needles, left, top, x1, y1, x2, y2) {
+	results := []
 	for needle in needles {
-		if Gdip_ImageSearch(bitmap, needle[1], &hits := "", , , , , 44, , 1, 4) <= 0
+		if Gdip_ImageSearch(frame, needle[1], &hits := "", x1, y1, x2, y2, 44, , 1, 4) <= 0
 			continue
 		for point in StrSplit(hits, "`n", "`r") {
 			coords := StrSplit(point, ",")
@@ -889,7 +981,7 @@ TokenDetectFocus(bitmap, left := 0, top := 0) {
 				}
 			}
 			if !duplicate
-				results.Push({x:x, y:y, ground:y+needle[3]*0.5, height:needle[3]})
+				results.Push({x:x, y:y, ground:y+needle[3]*0.5, height:needle[3], icon:needle[4]})
 		}
 	}
 	return results
@@ -922,7 +1014,7 @@ TokenFocusNeedles() {
 					Gdip_SetPixel(mask, Round(x*(width-1)), Round(y*(height-1)), color)
 				}
 			}
-			needles.Push([mask, width, height])
+			needles.Push([mask, width, height, "focus"])
 		}
 	}
 	Gdip_DisposeImage(source)
