@@ -1,4 +1,5 @@
 ﻿#Include "HasteStacks.ahk"
+#Include "MovementTiming.ahk"
 
 pToken := Gdip_Startup()
 
@@ -41,11 +42,17 @@ Walk(n, hasteCap:=0)
 	;In otherwords, no haste compensation up to the cap and then 100% compensation after that.
 	static freq := 0, init := DllCall("QueryPerformanceFrequency", "Int64*", &freq) ; obtain frequency on first execution
 	
-	d := freq // 8, l := n * freq * 4 ; 4 studs in a tile
-	
-	d += (v := DetectMovespeed(&s, &f, hasteCap)) * (f - s)
-	while (d < l)
-		d += ((v + 0) + (v := DetectMovespeed(&s, &f, hasteCap)))/2 * (f - s)
+	distance := 0, target := n*freq*4 ; 4 studs in a tile
+	previous := WalkCounter(), lastSpeed := 0
+	while distance < target {
+		speed := DetectMovespeed(&s, &f, hasteCap)
+		current := WalkCounter()
+		if speed <= 0 || speed >= 10000000
+			return false
+		distance += (lastSpeed ? (lastSpeed+speed)/2 : speed)*Max(0, current-previous)
+		lastSpeed := speed, previous := current
+	}
+	return true
 }
 
 DetectMovespeed(&s, &f, hasteCap:=0)

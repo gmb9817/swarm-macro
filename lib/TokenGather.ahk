@@ -1,12 +1,12 @@
 TokenGatherCycle() {
 	global FieldName, FieldSprinklerLoc, FieldRotateDirection, FieldPatternShift, TokenCorrectionEnabled
 	global size, TokenOwnerHwnd
-	static failedReturn := false, anchor := 0, anchorOrigin := [], anchorVariance := 0.0, sweepDirection := 0
+	static movementUncertain := false, anchor := 0, anchorOrigin := [], anchorVariance := 0.0, sweepDirection := 0
 	static position := [0.0, 0.0], variance := 0.0
 	static nextReferenceCheck := 0, referenceVisible := false, nextFocusCheck := 0
-	static recentAttempts := [], blockedSince := 0, returnRequested := false
-	if failedReturn {
-		Sleep 450
+	static recentAttempts := [], blockedSince := 0, returnRequested := false, returnAttempt := 0, retryAt := 0
+	if returnRequested {
+		Sleep 350
 		return
 	}
 	hwnd := GetRobloxHWND()
@@ -23,13 +23,13 @@ TokenGatherCycle() {
 	radius := Min(3, size * 2)
 	if A_TickCount >= nextReferenceCheck {
 		referenceVisible := false
-		if !anchor {
+		if !anchor && !movementUncertain {
 			anchor := TokenCreateAnchor(hwnd, profile)
 			if anchor {
 				anchorOrigin := position.Clone(), anchorVariance := variance
 				referenceVisible := true
 			}
-		} else {
+		} else if anchor {
 			dx := anchorOrigin[1]-position[1], dy := anchorOrigin[2]-position[2]
 			predictedX := dx*profile.xx+dy*profile.yx, predictedY := dx*profile.xy+dy*profile.yy
 			shift := TokenAnchorOffset(hwnd, profile, anchor, predictedX, predictedY, variance)
@@ -37,6 +37,7 @@ TokenGatherCycle() {
 			if measured {
 				position := measured
 				variance := anchorVariance+0.1**2
+				movementUncertain := false
 				referenceVisible := true
 				TokenGatherTrace("Position checked against " shift.matches "/" anchor.near.Length " field-edge patches"
 					(shift.background ? ", with background agreement: " : ": ")
@@ -48,22 +49,28 @@ TokenGatherCycle() {
 	margin := 0.12 + Sqrt(variance)
 	if !referenceVisible
 		TokenGatherTrace("Using movement speed and key directions while scene outlines are unavailable.", "estimate")
-	if margin >= radius*0.75 || !TokenInsideField(position[1], position[2], profile) {
+	if movementUncertain || margin >= radius*0.75 || !TokenInsideField(position[1], position[2], profile) {
 		if !blockedSince
 			blockedSince := A_TickCount
-		candidates := TokenCapture(hwnd, profile, radius)
-		TokenGatherTrace("Position uncertain: " candidates.Length " outlines detected; movement is on hold.", "uncertain")
-		if !returnRequested && IsSet(TokenOwnerHwnd) && TokenOwnerHwnd && A_TickCount-blockedSince >= 7000 {
-			try {
-				MacroPost 0x5561, DllCall("GetCurrentProcessId"), 0,, "ahk_id " TokenOwnerHwnd
-				returnRequested := true
-				TokenGatherNote("Requested normal field return after position could not be reacquired.")
+		TokenGatherTrace("Position uncertain; movement is on hold.", "uncertain")
+		if A_TickCount-blockedSince >= 7000 && A_TickCount >= retryAt {
+			owner := IsSet(TokenOwnerHwnd) ? TokenOwnerHwnd : 0
+			returnRequested := TokenRequestReturn(owner)
+			if returnRequested {
+				TokenGatherNote("Normal field return acknowledged.")
+			} else {
+				returnAttempt++
+				retryAt := A_TickCount + 750
+				if returnAttempt >= 4 {
+					TokenGatherNote("Return could not be acknowledged; ending this gather worker.")
+					ExitApp
+				}
 			}
 		}
 		Sleep 350
 		return
 	}
-	blockedSince := 0
+	blockedSince := 0, returnAttempt := 0, retryAt := 0
 	moved := false
 	deadline := A_TickCount + 1600
 	Loop 2 {
@@ -128,8 +135,10 @@ TokenGatherCycle() {
 			}
 			inputDelay := A_TickCount-scanStart
 			if !TokenWalkStep(hwnd, axis, amount, position, &variance) {
-				failedReturn := true
-				TokenGatherNote("Token movement could not be measured. Start a new field visit from the center.")
+				movementUncertain := true, blockedSince := A_TickCount
+				variance := Max(variance, 0.36)
+				nextReferenceCheck := 0
+				TokenGatherNote("Token movement could not be measured; reacquiring position.")
 				break 2
 			}
 			moved := true
@@ -143,6 +152,14 @@ TokenGatherCycle() {
 			break
 	}
 	Sleep (moved ? 45 : 110)
+}
+
+TokenRequestReturn(owner) {
+	if !owner
+		return false
+	try return MacroSend(0x5561, DllCall("GetCurrentProcessId"), 0,, "ahk_id " owner,,,,500) = 1
+	catch
+		return false
 }
 
 TokenGatherTrace(message, event := "anchor", interval := 5000) {
@@ -307,24 +324,25 @@ TokenMove(hwnd, distance, key) {
 	static frequency := 0, init := DllCall("QueryPerformanceFrequency", "Int64*", &frequency)
 	travelled := 0.0, goal := distance*4, lastSpeed := 0.0, deadline := A_TickCount + 3000
 	Send "{" key " down}"
-	DllCall("QueryPerformanceCounter", "Int64*", &previous := 0)
+	previous := WalkCounter()
 	try {
 		while travelled < goal {
 			if !WinActive("ahk_id " hwnd) || A_TickCount >= deadline
 				return 0
 			speed := DetectMovespeed(&started := 0, &finished := 0)
-			seconds := (finished-previous)/frequency
+			current := WalkCounter()
+			seconds := (current-previous)/frequency
 			; A long gap may include a pause with the movement key released.
 			if speed <= 0 || speed >= 10000000 || seconds > 0.2 || seconds < 0
 				return 0
 			travelled += (lastSpeed ? (lastSpeed+speed)/2 : speed)*seconds
-			previous := finished
+			previous := current
 			lastSpeed := speed
 			if goal-travelled > speed*0.016
 				Sleep 5
 		}
 	} finally Send "{" key " up}"
-	DllCall("QueryPerformanceCounter", "Int64*", &released := 0)
+	released := WalkCounter()
 	tail := (released-previous)/frequency
 	return WinActive("ahk_id " hwnd) && tail >= 0 && tail <= 0.2 ? (travelled+tail*lastSpeed)/4 : 0
 }

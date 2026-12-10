@@ -30,6 +30,7 @@ You should have received a copy of the license along with Natro Macro. If not, p
 #Include "JSON.ahk"
 #Include "Roblox.ahk"
 #Include "PolarQuestTitle.ahk"
+#Include "ActivityProgress.ahk"
 #Include "DurationFromSeconds.ahk"
 #Include "nowUnix.ahk"
 #Include "ErrorHandling.ahk"
@@ -257,6 +258,8 @@ nm_importConfig()
 	config["Settings"] := Map("GuiTheme", "MacLion3"
 		, "AlwaysOnTop", 0
 		, "MoveSpeedNum", 28
+		, "MoveSpeedGuard", -1
+		, "MoveSpeedGiftedHasty", -1
 		, "MoveMethod", "Cannon"
 		, "SprinklerType", "Supreme"
 		, "ConvertBalloon", "Gather"
@@ -2803,6 +2806,7 @@ MainGui.SetFont("s6")
 MainGui.Add("Text", "x345 y55 w80 +right +BackgroundTrans", "(WITHOUT HASTE)")
 MainGui.SetFont("s8 cDefault Norm", "Tahoma")
 MainGui.Add("Edit", "x438 y43 w43 r1 limit5 vMoveSpeedNum Disabled", MoveSpeedNum).OnEvent("Change", nm_moveSpeed)
+MainGui.Add("Button", "x482 y41 w13 h19 vMoveSpeedBonuses Disabled", "…").OnEvent("Click", nm_MoveSpeedBonuses)
 (GuiCtrl := MainGui.Add("CheckBox", "x345 y68 w125 h15 vNewWalk Disabled Checked" NewWalk, "MoveSpeed Correction")).Section := "Settings", GuiCtrl.OnEvent("Click", nm_saveConfig)
 MainGui.Add("Button", "x475 y68 w10 h15 vNewWalkHelp Disabled", "?").OnEvent("Click", nm_NewWalkHelp)
 MainGui.Add("Text", "x338 y90 w85 +Center +BackgroundTrans", "Move Method:")
@@ -4148,6 +4152,7 @@ nm_TabSettingsLock(){
 	MainGui["AlwaysOnTop"].Enabled := 0
 	MainGui["KeyDelay"].Enabled := 0
 	MainGui["MoveSpeedNum"].Enabled := 0
+	MainGui["MoveSpeedBonuses"].Enabled := 0
 	MainGui["RMLeft"].Enabled := 0
 	MainGui["RMRight"].Enabled := 0
 	MainGui["MMLeft"].Enabled := 0
@@ -4191,6 +4196,7 @@ nm_TabSettingsUnLock(){
 	MainGui["AlwaysOnTop"].Enabled := 1
 	MainGui["KeyDelay"].Enabled := 1
 	MainGui["MoveSpeedNum"].Enabled := 1
+	MainGui["MoveSpeedBonuses"].Enabled := 1
 	MainGui["RMLeft"].Enabled := 1
 	MainGui["RMRight"].Enabled := 1
 	MainGui["MMLeft"].Enabled := 1
@@ -7978,7 +7984,7 @@ nm_moveSpeed(GuiCtrl, *){
 	NewMoveSpeed := GuiCtrl.Value
 	StrReplace(NewMoveSpeed, ".", , , &n)
 
-	if (NewMoveSpeed ~= "[^\d\.]" || (n > 1)) ; contains char other than digit or dpt, or more than 1 dpt
+	if !IsNumber(NewMoveSpeed) || NewMoveSpeed <= 0 || NewMoveSpeed ~= "[^\d\.]" || n > 1
 	{
 		GuiCtrl.Value := MoveSpeedNum
 		SendMessage 0xB1, p-2, p-2, GuiCtrl
@@ -7989,6 +7995,26 @@ nm_moveSpeed(GuiCtrl, *){
 		MacroIniWrite MoveSpeedNum, "settings\nm_config.ini", "Settings", "MoveSpeedNum"
 	}
 }
+nm_MoveSpeedBonuses(*) {
+	global MoveSpeedGuard, MoveSpeedGiftedHasty, MainGui
+	settings := Gui("+Owner" MainGui.Hwnd, "상시 이동속도 보너스")
+	settings.Add("Text", "w255", "이동속도에 이미 반영된 보너스를 선택해 주세요.")
+	choices := ["자동 추정", "적용 안 됨", "적용 중"]
+	settings.Add("Text", "y+12", "이동속도 +10% 가드")
+	guard := settings.Add("DropDownList", "w255 Choose" (Max(-1, Min(1, MoveSpeedGuard))+2), choices)
+	settings.Add("Text", "y+12", "영재 Hasty Bee")
+	gifted := settings.Add("DropDownList", "w255 Choose" (Max(-1, Min(1, MoveSpeedGiftedHasty))+2), choices)
+	settings.Add("Button", "y+14 Default", "저장").OnEvent("Click", SaveBonuses)
+	settings.Show()
+
+	SaveBonuses(*) {
+		MoveSpeedGuard := guard.Value-2, MoveSpeedGiftedHasty := gifted.Value-2
+		MacroIniUpdate("settings\nm_config.ini", "Settings", Map("MoveSpeedGuard", MoveSpeedGuard,
+			"MoveSpeedGiftedHasty", MoveSpeedGiftedHasty))
+		settings.Destroy()
+	}
+}
+
 nm_NewWalkHelp(*){ ; movespeed correction information
 	MsgBox "
 	(
@@ -12627,310 +12653,300 @@ nm_RBPDelevel(){ ;Robo Bear Party De-level
 }
 ; Memory Match code written by OfficerAC
 nm_MemoryMatch(MemoryMatchGame) {
-
 	global NormalMemoryMatchCheck, MegaMemoryMatchCheck, ExtremeMemoryMatchCheck, NightMemoryMatchCheck, WinterMemoryMatchCheck
 		, LastNormalMemoryMatch, LastMegaMemoryMatch, LastExtremeMemoryMatch, LastNightMemoryMatch, LastWinterMemoryMatch
+		, youDied, SC_E
+	static retryAt := Map()
 
-	if !(%MemoryMatchGame%MemoryMatchCheck && (nowUnix()-Last%MemoryMatchGame%MemoryMatch)>MemoryMatchGames[MemoryMatchGame].cooldown) || nm_AmuletPrompt()
+	if !%MemoryMatchGame%MemoryMatchCheck || nowUnix() < retryAt.Get(MemoryMatchGame, 0)
+		|| nowUnix()-Last%MemoryMatchGame%MemoryMatch <= MemoryMatchGames[MemoryMatchGame].cooldown || nm_AmuletPrompt()
 		return
 
-	success := deaths := 0
-	loop 2 {
-		nm_reset(MemoryMatchGame = "Night" ? 0 : 1, 0, 0)
-		nm_SetStatus("Traveling", MemoryMatchGame " Memory Match" ((A_Index > 1) ? " (Attempt 2)" : "" ))
+	Loop 2 {
+		nm_Reset(MemoryMatchGame = "Night" ? 0 : 1, 0, 0)
+		nm_setStatus("Traveling", MemoryMatchGame " Memory Match")
 		nm_GoToCollect(MemoryMatchGame "mm", 0)
-		loop 720 { ; 3 min timeout
+		arrived := false
+		Loop 720 {
 			Sleep 250
-			if ((!GetKeyState("F14") && success := 1) || (youDied && ++deaths))
+			if youDied
 				break
+			if !GetKeyState("F14") {
+				arrived := true
+				break
+			}
 		}
 		nm_endWalk()
+		if !arrived || nm_imgSearch("e_button.png", 30, "high")[1] != 0
+			continue
 
-		If ((success = 1) && nm_imgSearch("e_button.png",30,"high")[1] = 0) {
-			nm_setStatus("Found", MemoryMatchGame " Memory Match")
-			sendinput "{" SC_E " down}"
+		SendInput "{" SC_E " down}"
+		try Sleep 100
+		finally SendInput "{" SC_E " up}"
+		deadline := A_TickCount + 4000
+		loop {
+			board := nm_MemoryBoard()
+			if board {
+				MacroIniWrite Last%MemoryMatchGame%MemoryMatch := nowUnix(),
+					"settings\nm_config.ini", "Collect", "Last" MemoryMatchGame "MemoryMatch"
+				nm_SolveMemoryMatch(MemoryMatchGame, board)
+				return
+			}
+			if A_TickCount >= deadline
+				break
 			Sleep 100
-			sendinput "{" SC_E " up}"
-			UpdateConfig()
-			sleep 1500
-			Break
-		} else if (A_Index = 2) {
-			(MemoryMatchGame != "Night") && UpdateConfig()
-			return
 		}
-	} ;  close Try twice to find MM
-
-	nm_SolveMemoryMatch(MemoryMatchGame)
-
-	UpdateConfig() {
-		MacroIniWrite Last%MemoryMatchGame%MemoryMatch:=nowUnix(), "settings\nm_config.ini", "Collect", "Last" MemoryMatchGame "MemoryMatch"
+		; The interaction may have consumed honey even if the board was obscured.
+		break
 	}
+	retryAt[MemoryMatchGame] := nowUnix() + 120
+	nm_setStatus("Warning", MemoryMatchGame " Memory Match board was not confirmed")
 }
-nm_SolveMemoryMatch(MemoryMatchGame:="") {
 
-	; initialize variables
-	GetRobloxClientPos()
-	middleX := windowX+(windowWidth//2)
-	middleY := windowY+(windowHeight//2)
-
-	switch MemoryMatchGame {
-		case "Extreme","Winter":
-		Xoffset := 40, Tiles := 20
-
-		case "Normal","Mega","Night":
-		Xoffset := 0, Tiles := 16
-
-		default:
-		pBMScreen := Gdip_BitmapFromScreen(middleX-250 "|" middleY-210 "|500|50")
-		if (Gdip_ImageSearch(pBMScreen, bitmaps["MMTitleWide"], , , , , , 8) = 1)
-			Xoffset := 40, Tiles := 20
-		else if (Gdip_ImageSearch(pBMScreen, bitmaps["MMTitle"], , , , , , 8) = 1)
-			Xoffset := 0, Tiles := 16
-		else {
-			Gdip_DisposeImage(pBMScreen)
-			return
-		}
-		Gdip_DisposeImage(pBMScreen)
-	}
-
-	StoreItemOAC := [], StoreItemOAC.Default := "", StoreItemOAC.Length := 20
-	IgnoreItemOAC := [], IgnoreItemOAC.Default := 0, IgnoreItemOAC.Length := 20
-
-	GridOAC:= [] ;Define MM Tile Coordinates
-	Loop 5 {
-		Xcord:=middleX-200+80*A_Index
-		x:=A_index
-		Loop 4 {
-			row := []
-			Ycord:=middleY-200+80*A_Index
-			R:=A_index+(x-1)*4
-			Row.push(Xcord)
-			Row.push(Ycord)
-			GridOAC.push(row)
-		}
-	}
-	Tile:=0
-	PriorityClaimedOAC:=0
-	MMTempTile1OAC:=0
-	MMTempTile2OAC:=0
-	PairFoundOAC:=0
-	MatchFoundOAC:=0
-	ClickNum:=0
-	Chances:=8
-	LastChance:=0
-
-	missedPairs := Map()
-	cardRevision := Map()
-	Loop 10 {
-		if !nm_MemoryBoardOpen(middleX, middleY)
-			break
-		if Chances = 2 {
-			deadline := A_TickCount + 2500
-			loop {
-				pBMScreen := Gdip_BitmapFromScreen(middleX-275-Xoffset "|" middleY-146 "|100|100")
-				try LastChance := Gdip_ImageSearch(pBMScreen, bitmaps["Chances1"], , , , , , 10, , 2) = 1
-				finally Gdip_DisposeImage(pBMScreen)
-				if LastChance || A_TickCount >= deadline
-					break
-				Sleep 50
-			}
-		}
-		loop 2 { ;Click tile, store item and compare
-			if(A_Index=1) {
-				; Compare Tiles before Click 1
-				loop Tiles {
-					i:=A_index
-					Loop Tiles-i {
-						j := i+A_Index
-
-						; Check if either variable is Null or Ignored
-						if(StoreitemOAC[i] = 0 || StoreitemOAC[j] = 0 || IgnoreitemOAC[i] = 1 || IgnoreitemOAC[j] = 1 || StoreitemOAC[i] = "" || StoreitemOAC[j] = "")
-							continue ; Skip the comparison if either Item is Null or Not Priority
-
-						; Check if variables have the same value
-						pair := i ":" j ":" cardRevision.Get(i, 0) ":" cardRevision.Get(j, 0)
-						if missedPairs.Has(pair)
-							continue
-						if (Gdip_ImageSearch(StoreitemOAC[i], StoreitemOAC[j], , , , , , 10, , 2)=1) {
-							MMTempTile1OAC:=i
-							MMTempTile2OAC:=j
-							Gdip_DisposeImage(StoreitemOAC[i]), StoreitemOAC[i]:=0	;claimed
-							Gdip_DisposeImage(StoreitemOAC[j]), StoreitemOAC[j]:=0	;claimed
-							PairFoundOAC:=1
-							Break 2
-						} else {
-							missedPairs[pair] := true
-							PairFoundOAC:=0
-						}
-					}
-				}
-				;end compare1
-				if(PairFoundOAC) {
-					LastTile:=Tile
-					Tile:=MMTempTile1OAC ;-1
-				}
-			} else {
-				if(PairFoundOAC=0 || LastChance=1) {
-					; Compare all other tiles to click 1
-					j:=Tile
-
-					loop Tiles {
-						i:=A_index
-
-						if (i = Tile)
-							continue ; Skip self-comparison
-
-						; Check if either variable is Null or Ignored
-						if(StoreitemOAC[i] = 0 || StoreitemOAC[j] = 0 || (IgnoreitemOAC[i] = 1 && LastChance!=1) || StoreitemOAC[i] = "" || StoreitemOAC[j] = "")
-							continue ; Skip the comparison if either Item is Null or Not Priority
-
-						; Check if Items are the same.
-						if (Gdip_ImageSearch(StoreitemOAC[j], StoreitemOAC[i], , , , , , 10, , 2)=1) {
-							MMTempTile2OAC:=i
-							Gdip_DisposeImage(StoreitemOAC[i]), StoreitemOAC[i]:=0	;claimed
-							Gdip_DisposeImage(StoreitemOAC[j]), StoreitemOAC[j]:=0	;claimed
-							MatchFoundOAC:=1
-							Break
-						} else {
-							MatchFoundOAC:=0
-						}
-					}
-					;end compare2
-					if(MatchFoundOAC) {
-						LastTile:=Tile
-						Tile:=MMTempTile2OAC
-					}
-				}
-				if(PairFoundOAC)
-					Tile:=MMTempTile2OAC
-			}
-
-			if !MatchFoundOAC && !PairFoundOAC {
-				unseen := []
-				for index, stored in StoreItemOAC {
-					if stored = ""
-						unseen.Push(index)
-				}
-				if !unseen.Length
-					break 2
-				Tile := unseen[Random(1, unseen.Length)]
-			}
-			if !nm_MemoryBoardOpen(middleX, middleY)
-				break 2
-
-			TileXCordOAC:=GridOAC[Tile][1]-Xoffset ; Determine click coordinates
-			TileYCordOAC:=GridOAC[Tile][2]
-			ClickNum++
-			MMItemOAC:=0
-
-			MouseMove TileXCordOAC, TileYCordOAC
-			Sleep 70
-			if !nm_MemoryBoardOpen(middleX, middleY)
-				break 2
-			SendInput "{click down}"
-			try Sleep 80
-			finally SendInput "{click up}"
-			MouseMove middleX, middleY-190
-
-			Loop 55 {
-				pBMScreen := Gdip_BitmapFromScreen(TileXCordOAC-35 "|" TileYCordOAC-20 "|45|30") ; Detect Clicked Item
-				;Gdip_SaveBitmapToFile(pBMScreen, "empty" A_index ".png")
-				if (Gdip_ImageSearch(pBMScreen, bitmaps["MMBorder"], , , , 8, 20, 1, , 2) = 1) {
-					if (Gdip_ImageSearch(pBMScreen, bitmaps["MMEmptyTile"], , 25, 10, , , 1, , 2) != 1) {
-						MMItemOAC := 1
-						Gdip_DisposeImage(pBMScreen)
-						break
-					}
-				}
-				Gdip_DisposeImage(pBMScreen)
-				Sleep 40
-			}
-
-			if(MMItemOAC=1 && PairFoundOAC!=1 && (A_Index=1 || (A_Index=2 && MatchFoundOAC!=1))) {
-				if StoreItemOAC[Tile]
-					Gdip_DisposeImage(StoreItemOAC[Tile])
-				cardRevision[Tile] := cardRevision.Get(Tile, 0) + 1
-				IgnoreitemOAC[Tile] := 0
-				StoreItemOAC[Tile] := Gdip_BitmapFromScreen(TileXCordOAC-25 "|" TileYCordOAC-25 "|50|50") ; Detect Clicked Item
-				;nm_CreateFolder(path := A_WorkingDir "\MMScreenshots"), Gdip_SaveBitmapToFile(StoreItemOAC[Tile], path "\image" Tile ".png") ; comment out this line for public release
-				for item, data in MemoryMatch {
-  					if ((MemoryMatchGame && (%item%MatchIgnore & MemoryMatchGames[MemoryMatchGame].bit)) || (!MemoryMatchGame && (%item%MatchIgnore = data.games))) {
-						loop 2 {
-							bitmap:="MM" . item . A_index
-							if (Gdip_ImageSearch(StoreItemOAC[Tile], bitmaps[bitmap], , , , , , 10, , 2) = 1 && LastChance!=1) {
-								IgnoreitemOAC[Tile]:=1
-								Break 2
-							}
-						}
-					}
-				}
-			}
-
-			if(A_index=1) {
-				pBMScreen := Gdip_BitmapFromScreen(middleX-275-Xoffset "|" middleY-146 "|100|100") ; Detect Number of Chances
-				if (Gdip_ImageSearch(pBMScreen, bitmaps["Chances2"], , , , , , 10, , 2) = 1)
-				Chances:=2
-				Gdip_DisposeImage(pBMScreen)
-			}
-
-			if(A_Index=1) {
-				Click1Tile:=Tile
-				if(PairFoundOAC) {
-					Tile:=MMTempTile2OAC
-				}
-			} else {
-				if((Gdip_ImageSearch(StoreitemOAC[Click1Tile], StoreitemOAC[Tile], , , , , , 10, , 2) = 1) && PairFoundOAC!=1 && MatchFoundOAC!=1) {
-					Gdip_DisposeImage(StoreitemOAC[Click1Tile]), StoreitemOAC[Click1Tile]:=0 ;"claimed"
-					Gdip_DisposeImage(StoreitemOAC[Tile]), StoreitemOAC[Tile]:=0 ;"claimed"
-					Continue
-				}
-				if(PairFoundOAC || MatchFoundOAC) {
-					Tile:=LastTile
-					if(PairFoundOAC)
-						PairFoundOAC:=0
-					if(MatchFoundOAC)
-						MatchFoundOAC:=0
-				}
-			}
-
-			if(A_Index=2 && LastChance=1)
-				break 2
-		} ;Close loop 2 Click tile, store item, and compare
-	} ;close Chances Loop
-
-	; dispose remnant bitmaps
-	for pBM in StoreitemOAC
-		IsSet(pBM) && IsInteger(pBM) && (pBM > 0) && Gdip_DisposeImage(pBM)
-
-	MouseMove windowX+350, windowY+GetYOffset()+100
-	Sleep 1200
-	nm_setStatus("Collected", (MemoryMatchGame ? (MemoryMatchGame " ") : "") "Memory Match")
-
-	; wait for window to close
-	Loop 50 {
-		pBMScreen := Gdip_BitmapFromScreen(middleX-250 "|" middleY-210 "|500|50")
-		if (Gdip_ImageSearch(pBMScreen, bitmaps["MMTitle"], , , , , , 8) = 0) {
-			Gdip_DisposeImage(pBMScreen)
-			break
-		}
-		Gdip_DisposeImage(pBMScreen)
-		Sleep 250
-	}
-}
-nm_MemoryBoardOpen(x, y) {
+nm_SolveMemoryMatch(game := "", board := 0) {
 	global bitmaps
-	hwnd := GetRobloxHWND()
-	if !hwnd || !WinActive("ahk_id " hwnd)
-		return false
-	bitmap := Gdip_BitmapFromScreen((x-250) "|" (y-210) "|500|50")
-	frame := GdipSearchFrame(bitmap)
-	try return Gdip_ImageSearch(frame, bitmaps["MMTitle"], , , , , , 8) = 1
-		|| Gdip_ImageSearch(frame, bitmaps["MMTitleWide"], , , , , , 8) = 1
-	finally {
-		frame.Close()
-		if bitmap
-			Gdip_DisposeImage(bitmap)
+	if !board
+		board := nm_MemoryBoard()
+	if !board
+		return 0
+
+	cards := [], rejected := Map(), comparisons := Map(), pairs := 0, opened := 0, finished := false
+	Loop board.columns*4 {
+		index := A_Index-1
+		cards.Push({x:board.x+((index//4)*2-board.columns+1)*40, y:board.y+Mod(index,4)*80-120,
+			image:0, revision:0, ignored:false, state:"unseen"})
 	}
+	try {
+		Loop cards.Length//2 {
+			if !nm_MemoryBoardStillOpen(board) {
+				finished := opened > 0
+				break
+			}
+			lastChance := nm_MemoryLastChance(board)
+			pair := nm_MemoryKnownPair(cards, rejected, comparisons, lastChance)
+			first := pair ? pair[1] : nm_MemoryUnseen(cards)
+			if !first
+				break
+			if !nm_MemoryFlip(board, cards[first], game)
+				break
+			opened++
+
+			second := pair ? pair[2] : nm_MemoryPartner(cards, first, rejected, comparisons, lastChance)
+			if !second
+				second := nm_MemoryUnseen(cards, first)
+			if !second
+				second := nm_MemoryUnclaimed(cards, first, lastChance)
+			if !second || !nm_MemoryFlip(board, cards[second], game)
+				break
+			opened++
+
+			result := nm_MemoryPairResult(board, cards[first], cards[second])
+			if result = "matched" {
+				cards[first].state := cards[second].state := "claimed"
+				pairs++
+			} else if result = "different" {
+				rejected[nm_MemoryPairKey(first, second)] := true
+			} else {
+				finished := result = "closed"
+				break
+			}
+			if lastChance {
+				finished := true
+				break
+			}
+		}
+	} finally {
+		for card in cards {
+			if card.image
+				Gdip_DisposeImage(card.image)
+		}
+	}
+	label := (game ? game " " : "") "Memory Match"
+	if finished && pairs
+		nm_setStatus("Completed", label " · " pairs " confirmed pairs")
+	else if finished
+		nm_setStatus("Ended", label " · no confirmed pairs")
+	else
+		nm_setStatus("Warning", label " interrupted · " pairs " confirmed pairs")
+	return {opened:opened, pairs:pairs, finished:finished}
+}
+
+nm_MemoryKnownPair(cards, rejected, comparisons, includeIgnored) {
+	for index, card in cards {
+		if card.state != "seen" || (!includeIgnored && card.ignored)
+			continue
+		if partner := nm_MemoryPartner(cards, index, rejected, comparisons, includeIgnored)
+			return [index, partner]
+	}
+	return 0
+}
+
+nm_MemoryPartner(cards, first, rejected, comparisons, includeIgnored) {
+	card := cards[first]
+	if !card.image || (!includeIgnored && card.ignored)
+		return 0
+	for index, candidate in cards {
+		if index = first || candidate.state != "seen" || (!includeIgnored && candidate.ignored)
+			|| rejected.Has(nm_MemoryPairKey(first, index))
+			continue
+		cacheKey := first ":" card.revision ":" index ":" candidate.revision
+		if !comparisons.Has(cacheKey)
+			comparisons[cacheKey] := Gdip_ImageSearch(card.image, candidate.image, , , , , , 10, , 2) = 1
+		if comparisons[cacheKey]
+			return index
+	}
+	return 0
+}
+
+nm_MemoryPairKey(a, b) => Min(a,b) ":" Max(a,b)
+
+nm_MemoryUnseen(cards, except := 0) {
+	for index, card in cards {
+		if index != except && card.state = "unseen"
+			return index
+	}
+	return 0
+}
+
+nm_MemoryUnclaimed(cards, except, includeIgnored) {
+	for index, card in cards {
+		if index != except && card.state != "claimed" && (includeIgnored || !card.ignored)
+			return index
+	}
+	return 0
+}
+
+nm_MemoryBoard() {
+	hwnd := GetRobloxHWND()
+	if !hwnd || !WinActive("ahk_id " hwnd) || !GetRobloxClientPos(hwnd)
+		return 0
+	x := windowX + windowWidth//2, y := windowY + windowHeight//2
+	columns := nm_MemoryBoardColumns(x, y)
+	return columns ? {hwnd:hwnd, x:x, y:y, columns:columns} : 0
+}
+
+nm_MemoryBoardColumns(x, y) {
+	global bitmaps
+	bitmap := Gdip_BitmapFromScreen((x-250) "|" (y-210) "|500|50")
+	if !bitmap
+		return 0
+	frame := GdipSearchFrame(bitmap)
+	try {
+		if Gdip_ImageSearch(frame, bitmaps["MMTitleWide"], , , , , , 8) = 1
+			return 5
+		if Gdip_ImageSearch(frame, bitmaps["MMTitle"], , , , , , 8) = 1
+			return 4
+		return 0
+	} finally {
+		frame.Close()
+		Gdip_DisposeImage(bitmap)
+	}
+}
+
+nm_MemoryBoardStillOpen(board) {
+	return WinActive("ahk_id " board.hwnd) && GetRobloxClientPos(board.hwnd)
+		&& board.x = windowX+windowWidth//2 && board.y = windowY+windowHeight//2
+		&& nm_MemoryBoardColumns(board.x, board.y) = board.columns
+}
+
+nm_MemoryLastChance(board) {
+	global bitmaps
+	extra := board.columns = 5 ? 40 : 0
+	bitmap := Gdip_BitmapFromScreen((board.x-275-extra) "|" (board.y-146) "|100|100")
+	if !bitmap
+		return false
+	try return Gdip_ImageSearch(bitmap, bitmaps["Chances1"], , , , , , 10, , 2) = 1
+	finally Gdip_DisposeImage(bitmap)
+}
+
+nm_MemoryFlip(board, card, game) {
+	global bitmaps, MemoryMatch, MemoryMatchGames
+	Loop 10 {
+		if !nm_MemoryBoardStillOpen(board)
+			return false
+		if nm_MemoryCardFace(card) = "down"
+			break
+		if A_Index = 10
+			return false
+		Sleep 100
+	}
+	MouseMove card.x, card.y
+	if !WinActive("ahk_id " board.hwnd)
+		return false
+	Click
+	MouseMove board.x, board.y-190
+	deadline := A_TickCount + 1650
+	loop {
+		if !nm_MemoryBoardStillOpen(board)
+			return false
+		if nm_MemoryCardFace(card) = "up" {
+			image := Gdip_BitmapFromScreen((card.x-25) "|" (card.y-25) "|50|50")
+			if !image
+				return false
+			if card.image
+				Gdip_DisposeImage(card.image)
+			card.image := image, card.state := "seen", card.ignored := false
+			card.revision++
+			for item, data in MemoryMatch {
+				mask := %item%MatchIgnore
+				if !(game ? (mask & MemoryMatchGames[game].bit) : mask = data.games)
+					continue
+				Loop 2 {
+					key := "MM" item A_Index
+					if bitmaps.Has(key) && Gdip_ImageSearch(image, bitmaps[key], , , , , , 10, , 2) = 1 {
+						card.ignored := true
+						break 2
+					}
+				}
+			}
+			return true
+		}
+		if A_TickCount >= deadline
+			return false
+		Sleep 40
+	}
+}
+
+nm_MemoryCardFace(card) {
+	global bitmaps
+	bitmap := Gdip_BitmapFromScreen((card.x-35) "|" (card.y-20) "|45|30")
+	if !bitmap
+		return "unknown"
+	frame := GdipSearchFrame(bitmap)
+	try {
+		if !frame.data
+			return "unknown"
+		if Gdip_ImageSearch(frame, bitmaps["MMBorder"], , , , 8, 20, 1, , 2) != 1
+			return "absent"
+		return Gdip_ImageSearch(frame, bitmaps["MMEmptyTile"], , 25, 10, , , 1, , 2) = 1 ? "down" : "up"
+	} finally {
+		frame.Close()
+		Gdip_DisposeImage(bitmap)
+	}
+}
+
+nm_MemoryPairResult(board, first, second) {
+	; Let the reveal animation settle before interpreting persistent card faces.
+	sameIcon := Gdip_ImageSearch(first.image, second.image, , , , , , 10, , 2) = 1
+	Sleep 1350
+	Loop 3 {
+		if !nm_MemoryBoardStillOpen(board)
+			return WinActive("ahk_id " board.hwnd) ? "closed" : "unconfirmed"
+		left := nm_MemoryCardFace(first), right := nm_MemoryCardFace(second)
+		observed := left = "down" && right = "down" ? "different"
+			: sameIcon && left = "absent" && right = "absent" ? "matched"
+			: "unconfirmed"
+		; Some boards keep a matched pair face-up. Both revealed icons must still agree.
+		if sameIcon && left = "up" && right = "up"
+			observed := "matched"
+		if A_Index = 1
+			expected := observed
+		if observed != expected || observed = "unconfirmed"
+			return "unconfirmed"
+		if A_Index < 3
+			Sleep 230
+	}
+	return expected
 }
 
 nm_Honeystorm(fromSnowMachine:=0){
@@ -16504,15 +16520,17 @@ nm_GoGather(){
 	offsetY := GetYOffset(hwnd)
 	GetRobloxClientPos(hwnd)
 	MouseMove windowX+350, windowY+offsetY+100
-	inactiveHoney:=0
+	progress := {backpack:BackpackPercentFiltered, previous:0, unchangedSince:0}
+	nextProgressRead := 0
 	bypass:=0
 	interruptReason := ""
 	TokenReturnRequested := false
-	GatherStartTime:=gatherStart:=nowUnix()
+	gatherBaseline := SessionGatherTime
+	GatherStartTime := nowUnix()
 	if(FieldPatternShift) {
 		nm_setShiftLock(1)
 	}
-	while(((nowUnix()-gatherStart)<(FieldUntilMins*60)) || (PFieldBoosted && (nowUnix()-GatherFieldBoostedStart)<840) || (PFieldBoostExtend && (nowUnix()-GatherFieldBoostedStart)<1800 && (nowUnix()-LastGlitter)<900) || (PFieldGuidExtend && FieldGuidDetected && (nowUnix()-gatherStart)<(FieldUntilMins*60+PFieldGuidExtend*60) && (nowUnix()-GatherFieldBoostedStart)>900 && (nowUnix()-LastGlitter)>900) || (PPopStarExtend && HasPopStar && PopStarActive)){
+	while(((SessionGatherTime-gatherBaseline+MacroActivityElapsed(GatherStartTime, nowUnix()))<(FieldUntilMins*60)) || (PFieldBoosted && (nowUnix()-GatherFieldBoostedStart)<840) || (PFieldBoostExtend && (nowUnix()-GatherFieldBoostedStart)<1800 && (nowUnix()-LastGlitter)<900) || (PFieldGuidExtend && FieldGuidDetected && (SessionGatherTime-gatherBaseline+MacroActivityElapsed(GatherStartTime, nowUnix()))<(FieldUntilMins*60+PFieldGuidExtend*60) && (nowUnix()-GatherFieldBoostedStart)>900 && (nowUnix()-LastGlitter)>900) || (PPopStarExtend && HasPopStar && PopStarActive)){
 		if !fieldPatternShift
 			MouseMove windowX+350, windowY+GetYOffset()+100
 		if(!DisableToolUse)
@@ -16568,13 +16586,17 @@ nm_GoGather(){
 						break
 					}
 				}
-				;inactive honey
-				if (BackpackPercentFiltered<FieldUntilPack) {
-					inactiveHoney := (nm_activeHoney() = 0) ? inactiveHoney + 1 : 0
-					if (inactiveHoney>30) {
-						interruptReason := "Inactive Honey"
-						GameFrozenCounter++
-						break
+				if BackpackPercentFiltered < FieldUntilPack {
+					tick := A_TickCount
+					if nm_activeHoney() || BackpackPercentFiltered != progress.backpack {
+						ObserveActivity(progress, tick, BackpackPercentFiltered)
+						nextProgressRead := tick+5000
+					} else if tick >= nextProgressRead {
+						nextProgressRead := tick+5000
+						if ObserveActivity(progress, tick, BackpackPercentFiltered, ReadActivityHud(hwnd, offsetY)) {
+							interruptReason := "No confirmed gathering progress"
+							break
+						}
 					}
 				}
 				;boost is over
@@ -16639,6 +16661,9 @@ nm_GoGather(){
 			Sleep 50
 		}
 
+		if !interruptReason && FieldPattern = "Token" && (TokenReturnRequested || !currentWalk.pid || !ProcessExist(currentWalk.pid))
+			interruptReason := "Token position lost"
+
 		Click "Up"
 		if interruptReason {
 			bypass := (interruptReason ~= "i)Disconnect|You Died!|Night|Inactive Honey")
@@ -16651,7 +16676,7 @@ nm_GoGather(){
 	nm_endWalk()
 
 	; set gather ended status
-	gatherDuration := DurationFromSeconds(nowUnix()-gatherStart, "mm:ss")
+	gatherDuration := DurationFromSeconds(SessionGatherTime-gatherBaseline+MacroActivityElapsed(GatherStartTime, nowUnix()), "mm:ss")
 	nm_setStatus("Gathering", "Ended`nTime " gatherDuration " - " (interruptReason ? (InStr(interruptReason, "Backpack exceeds") ? "Bag Limit" : interruptReason) : "Time Limit") " - Return: " FieldReturnType)
 
 	if(GatherStartTime) {
@@ -16711,8 +16736,10 @@ nm_GoGather(){
 }
 nm_RequestTokenReturn(senderPid, *) {
 	global currentWalk, FieldPattern, TokenReturnRequested
-	if IsSet(FieldPattern) && FieldPattern = "Token" && currentWalk.name = "pattern" && senderPid = currentWalk.pid
-		TokenReturnRequested := true
+	if !IsSet(FieldPattern) || FieldPattern != "Token" || currentWalk.name != "pattern" || senderPid != currentWalk.pid
+		return 0
+	TokenReturnRequested := true
+	return 1
 }
 
 nm_gather(pattern, index, patternsize:="M", reps:=1, facingcorner:=0){
@@ -16840,6 +16867,7 @@ nm_createWalk(movement, name:="", vars:="") ; this function generates the 'walk'
 	#Include "Gdip_All.ahk"
 	#Include "Gdip_ImageSearch.ahk"
 	#Include "HyperSleep.ahk"
+	#Include "MovementTiming.ahk"
 	#Include "Roblox.ahk"
 	'
 	)
@@ -16853,11 +16881,10 @@ nm_createWalk(movement, name:="", vars:="") ; this function generates the 'walk'
 	'
 	#Include "Walk.ahk"
 	
-	movespeed := ' MoveSpeedNum '
-	both            := (Mod(movespeed*1000, 1265) = 0) || (Mod(Round((movespeed+0.005)*1000), 1265) = 0)
-	hasty_guard     := (both || Mod(movespeed*1000, 1100) < 0.00001)
-	gifted_hasty    := (both || Mod(movespeed*1000, 1150) < 0.00001)
-	base_movespeed  := round(movespeed / (both ? 1.265 : (hasty_guard ? 1.1 : (gifted_hasty ? 1.15 : 1))), 0)
+	bonuses := ResolveMovementSpeed(' MoveSpeedNum ', ' MoveSpeedGuard ', ' MoveSpeedGiftedHasty ')
+	hasty_guard := bonuses.guard
+	gifted_hasty := bonuses.gifted
+	base_movespeed := bonuses.unbuffed
 	'
 	) :
 	(
@@ -16899,12 +16926,14 @@ nm_createWalk(movement, name:="", vars:="") ; this function generates the 'walk'
 		static key_states := Map(LeftKey,0, RightKey,0, FwdKey,0, BackKey,0, "LButton",0, "RButton",0, SC_E,0)
 		if A_IsPaused
 		{
+			SetWalkClockPaused(false)
 			for k,v in key_states
 				if (v = 1)
 					Send "{" k " down}"
 		}
 		else
 		{
+			SetWalkClockPaused(true)
 			for k,v in key_states
 			{
 				key_states[k] := GetKeyState(k)
@@ -17000,7 +17029,7 @@ nm_convert(){
 	offsetY := GetYOffset(hwnd)
 	GetRobloxClientPos(hwnd)
 	pBMScreen := Gdip_BitmapFromScreen(windowX+windowWidth//2-200 "|" windowY+offsetY+36 "|400|120")
-	if ((HiveConfirmed = 0) || (state = "Converting") || (Gdip_ImageSearch(pBMScreen, bitmaps["e_button"], , , , , , 2, , 6) = 0)) {
+	if (!pBMScreen || HiveConfirmed = 0 || ConvertStartTime || Gdip_ImageSearch(pBMScreen, bitmaps["e_button"], , , , , , 2, , 6) != 1) {
 		Gdip_DisposeImage(pBMScreen)
 		return
 	}
@@ -17010,130 +17039,172 @@ nm_convert(){
 		SendInput "{" SC_E " up}"
 	}
 	Gdip_DisposeImage(pBMScreen)
-	ConvertStartTime:=nowUnix()
-	inactiveHoney:=0
-	ballooncomplete:=0
-	;empty pack
-	if (BackpackPercentFiltered > 0) {
-		nm_setStatus("Converting", "Backpack")
-		while (((BackpackConvertTime := nowUnix()-ConvertStartTime)<300) && (BackpackPercentFiltered>0)) { ;5 mins
-			Sleep 1000
-			nm_AutoFieldBoost(currentField)
-			if(AFBuseGlitter || AFBuseBooster) {
-				nm_setStatus("Interrupted", "AFB")
-				return
-			}
-			if (disconnectcheck()) {
-				return
-			}
-			if (PFieldBoosted && (nowUnix()-GatherFieldBoostedStart)>780 && (nowUnix()-GatherFieldBoostedStart)<900 && (nowUnix()-LastGlitter)>900 && GlitterKey!="none") {
-				nm_setStatus("Interrupted", "Field Boosted")
-				return
-			}
-			inactiveHoney := (nm_activeHoney() = 0) ? inactiveHoney + 1 : 0
-			if (BackpackConvertTime>60 && inactiveHoney>30) {
-				nm_setStatus("Interrupted", "Inactive Honey")
-				GameFrozenCounter++
-				return
-			}
-			GetRobloxClientPos(hwnd)
-			pBMScreen := Gdip_BitmapFromScreen(windowX+windowWidth//2-200 "|" windowY+offsetY+36 "|" windowWidth//2+200 "|" windowHeight-offsetY-36)
-			if (Gdip_ImageSearch(pBMScreen, bitmaps["makehoney"], , , , 400, 120, 2, , 2) = 1) {
-				SendInput "{" SC_E " down}"
-				Sleep 100
-				SendInput "{" SC_E " up}"
-			}
-			if ((Gdip_ImageSearch(pBMScreen, bitmaps["e_button"], , , , 400, 120, 2, , 6) = 0)
-				|| ((Gdip_ImageSearch(pBMScreen, bitmaps["hiveballoon"], , windowWidth//2, windowHeight-offsetY-36-400, , , 40, , 3) = 1) && (ballooncomplete:=1))) {
-				Gdip_DisposeImage(pBMScreen)
-				break
-			}
-			Gdip_DisposeImage(pBMScreen)
-		}
-		duration := DurationFromSeconds(BackpackConvertTime, "mm:ss")
-		nm_setStatus("Converting", "Backpack Emptied`nTime: " duration)
-	}
-	;empty balloon
-	if((ConvertBalloon="always") || (ConvertBalloon="Every" && (nowUnix() - LastConvertBalloon)>(ConvertMins*60)) || (ConvertBalloon="Gather" && (ConvertGatherFlag=1 || (nowUnix() - LastConvertBalloon)>2700))) {
-		ConvertGatherFlag := 0
-		;balloon check
-		strikes:=0
-		while ((strikes <= 5) && (A_Index <= 50)) {
-			GetRobloxClientPos(hwnd)
-			pBMScreen := Gdip_BitmapFromScreen(windowX+windowWidth//2-200 "|" windowY+offsetY+36 "|" windowWidth//2+200 "|" windowHeight-offsetY-36)
-			if ((ballooncomplete = 1) || (Gdip_ImageSearch(pBMScreen, bitmaps["hiveballoon"], , windowWidth//2, windowHeight-offsetY-36-400, , , 40, , 3) = 1)) {
-				Gdip_DisposeImage(pBMScreen)
-				nm_setStatus("Converting", "Balloon Refreshed")
-				MacroIniWrite LastConvertBalloon:=nowUnix(), "settings\nm_config.ini", "Settings", "LastConvertBalloon"
-				PostSubmacroMessage("background", 0x5554, 6, LastConvertBalloon)
-				strikes := 10
-				break
-			}
-			if (Gdip_ImageSearch(pBMScreen, bitmaps["e_button"], , , , 400, 120, 2, , 6) != 1)
-				strikes++
-			Gdip_DisposeImage(pBMScreen)
-			Sleep 100
-		}
-		if (strikes <= 5) {
-			BalloonStartTime:=nowUnix()
-			inactiveHoney:=0
-			nm_setStatus("Converting", "Balloon")
-			while((BalloonConvertTime := nowUnix()-BalloonStartTime)<600) { ;10 mins
+	ConvertStartTime := nowUnix()
+	try {
+		convertBaseline := SessionConvertTime
+		inactiveHoney := 0, ballooncomplete := 0
+		packAtStart := BackpackPercentFiltered > 0 ? 0 : ReadActivityHud(hwnd, offsetY)
+		if BackpackPercentFiltered > 0 || (packAtStart && packAtStart.pollen > 0) {
+			nm_setStatus("Converting", "Backpack")
+			reason := "", empty := false
+			lastKnownPollen := packAtStart ? packAtStart.pollen : -1
+			Loop {
+				elapsed := SessionConvertTime-convertBaseline+MacroActivityElapsed(ConvertStartTime, nowUnix())
+				if BackpackPercentFiltered <= 0 {
+					snapshot := ReadActivityHud(hwnd, offsetY)
+					if snapshot && snapshot.pollen >= 0
+						lastKnownPollen := snapshot.pollen
+					if snapshot && snapshot.pollen = 0 {
+						Sleep 150
+						confirmed := ReadActivityHud(hwnd, offsetY)
+						if confirmed && confirmed.pollen = 0 {
+							empty := true
+							break
+						}
+					} else if !snapshot || snapshot.pollen < 0 {
+						break
+					}
+				}
+				if elapsed >= 300 {
+					reason := "timeout"
+					break
+				}
+				Sleep 1000
 				nm_AutoFieldBoost(currentField)
-				if(AFBuseGlitter || AFBuseBooster) {
+				if AFBuseGlitter || AFBuseBooster {
 					nm_setStatus("Interrupted", "AFB")
 					return
 				}
-				inactiveHoney := (nm_activeHoney() = 0) ? inactiveHoney + 1 : 0
-				if(((EnzymesKey!="none") && (!PFieldBoosted || (PFieldBoosted && GatherFieldBoosted))) && (nowUnix()-LastEnzymes)>600 && (inactiveHoney = 0)) {
-					Send "{" EnzymesKey "}"
-					LastEnzymes:=nowUnix()
-					MacroIniWrite LastEnzymes, "settings\nm_config.ini", "Boost", "LastEnzymes"
-				}
-				if (BalloonConvertTime>60 && inactiveHoney>30) {
-					nm_setStatus("Interrupted", "Inactive Honey")
-					GameFrozenCounter++
+				if DisconnectCheck()
 					return
-				}
-				if (disconnectcheck()) {
-					return
-				}
-				if ((PFieldBoosted = 1) && (nowUnix()-GatherFieldBoostedStart)>780 && (nowUnix()-GatherFieldBoostedStart)<900 && (nowUnix()-LastGlitter)>900 && GlitterKey!="none") {
+				if PFieldBoosted && nowUnix()-GatherFieldBoostedStart > 780 && nowUnix()-GatherFieldBoostedStart < 900
+					&& nowUnix()-LastGlitter > 900 && GlitterKey != "none" {
 					nm_setStatus("Interrupted", "Field Boosted")
 					return
 				}
-				GetRobloxClientPos(hwnd)
-				if (Mod(A_Index, 30) = 0) {
-					MouseMove windowX+windowWidth-30, windowY+offsetY+16
-					click
-				}
-				pBMScreen := Gdip_BitmapFromScreen(windowX+windowWidth//2-200 "|" windowY+offsetY+36 "|" windowWidth//2+200 "|" windowHeight-offsetY-36)
-				if (Gdip_ImageSearch(pBMScreen, bitmaps["makehoney"], , , , 400, 120, 2, , 2) = 1) {
-					SendInput "{" SC_E " down}"
-					Sleep 100
-					SendInput "{" SC_E " up}"
-				}
-				if ((Gdip_ImageSearch(pBMScreen, bitmaps["e_button"], , , , 400, 120, 2, , 6) = 0)
-					|| (Gdip_ImageSearch(pBMScreen, bitmaps["hiveballoon"], , windowWidth//2, windowHeight-offsetY-36-400, , , 40, , 3) = 1)) {
-					Gdip_DisposeImage(pBMScreen)
-					ballooncomplete:=1
+				if !WinActive("ahk_id " hwnd) || !GetRobloxClientPos(hwnd) {
+					reason := "prompt"
 					break
 				}
-				Gdip_DisposeImage(pBMScreen)
-				Sleep 1000
+				pBMScreen := Gdip_BitmapFromScreen(windowX+windowWidth//2-200 "|" windowY+offsetY+36 "|" windowWidth//2+200 "|" windowHeight-offsetY-36)
+				if !pBMScreen {
+					reason := "prompt"
+					break
+				}
+				try {
+					if Gdip_ImageSearch(pBMScreen, bitmaps["makehoney"], , , , 400, 120, 2, , 2) = 1 {
+						SendInput "{" SC_E " down}"
+						try Sleep 100
+						finally SendInput "{" SC_E " up}"
+					}
+					if Gdip_ImageSearch(pBMScreen, bitmaps["e_button"], , , , 400, 120, 2, , 6) != 1 {
+						reason := "prompt"
+						break
+					}
+					if Gdip_ImageSearch(pBMScreen, bitmaps["hiveballoon"], , windowWidth//2, Max(0, windowHeight-offsetY-436), , , 40, , 3) = 1 {
+						ballooncomplete := 1, reason := "balloon"
+						break
+					}
+				} finally Gdip_DisposeImage(pBMScreen)
 			}
-			if(ballooncomplete){
-				duration := DurationFromSeconds(BalloonConvertTime, "mm:ss")
-				nm_setStatus("Converting", "Balloon Refreshed`nTime: " duration)
-				MacroIniWrite LastConvertBalloon:=nowUnix(), "settings\nm_config.ini", "Settings", "LastConvertBalloon"
-				PostSubmacroMessage("background", 0x5554, 6, LastConvertBalloon)
+			if reason = "balloon" && BackpackPercentFiltered <= 0 {
+				first := ReadActivityHud(hwnd, offsetY)
+				if first && first.pollen = 0 {
+					Sleep 150
+					second := ReadActivityHud(hwnd, offsetY)
+					empty := !!(second && second.pollen = 0)
+				}
+			}
+			duration := DurationFromSeconds(SessionConvertTime-convertBaseline+MacroActivityElapsed(ConvertStartTime, nowUnix()), "mm:ss")
+			nm_setStatus(empty ? "Converting" : "Warning", BackpackConversionResult(reason, empty) "`nTime: " duration)
+			if !empty && (reason || BackpackPercentFiltered > 0 || lastKnownPollen > 0)
+				return
+		}
+		;empty balloon
+		if((ConvertBalloon="always") || (ConvertBalloon="Every" && (nowUnix() - LastConvertBalloon)>(ConvertMins*60)) || (ConvertBalloon="Gather" && (ConvertGatherFlag=1 || (nowUnix() - LastConvertBalloon)>2700))) {
+			ConvertGatherFlag := 0
+			;balloon check
+			strikes:=0
+			while ((strikes <= 5) && (A_Index <= 50)) {
+				GetRobloxClientPos(hwnd)
+				pBMScreen := Gdip_BitmapFromScreen(windowX+windowWidth//2-200 "|" windowY+offsetY+36 "|" windowWidth//2+200 "|" windowHeight-offsetY-36)
+				if ((ballooncomplete = 1) || (Gdip_ImageSearch(pBMScreen, bitmaps["hiveballoon"], , windowWidth//2, windowHeight-offsetY-36-400, , , 40, , 3) = 1)) {
+					Gdip_DisposeImage(pBMScreen)
+					nm_setStatus("Converting", "Balloon Refreshed")
+					MacroIniWrite LastConvertBalloon:=nowUnix(), "settings\nm_config.ini", "Settings", "LastConvertBalloon"
+					PostSubmacroMessage("background", 0x5554, 6, LastConvertBalloon)
+					strikes := 10
+					break
+				}
+				if (Gdip_ImageSearch(pBMScreen, bitmaps["e_button"], , , , 400, 120, 2, , 6) != 1)
+					strikes++
+				Gdip_DisposeImage(pBMScreen)
+				Sleep 100
+			}
+			if (strikes <= 5) {
+				BalloonStartTime:=nowUnix()
+				inactiveHoney:=0
+				nm_setStatus("Converting", "Balloon")
+				while((BalloonConvertTime := nowUnix()-BalloonStartTime)<600) { ;10 mins
+					nm_AutoFieldBoost(currentField)
+					if(AFBuseGlitter || AFBuseBooster) {
+						nm_setStatus("Interrupted", "AFB")
+						return
+					}
+					inactiveHoney := (nm_activeHoney() = 0) ? inactiveHoney + 1 : 0
+					if(((EnzymesKey!="none") && (!PFieldBoosted || (PFieldBoosted && GatherFieldBoosted))) && (nowUnix()-LastEnzymes)>600 && (inactiveHoney = 0)) {
+						Send "{" EnzymesKey "}"
+						LastEnzymes:=nowUnix()
+						MacroIniWrite LastEnzymes, "settings\nm_config.ini", "Boost", "LastEnzymes"
+					}
+					if (BalloonConvertTime>60 && inactiveHoney>30) {
+						nm_setStatus("Interrupted", "Inactive Honey")
+						GameFrozenCounter++
+						return
+					}
+					if (disconnectcheck()) {
+						return
+					}
+					if ((PFieldBoosted = 1) && (nowUnix()-GatherFieldBoostedStart)>780 && (nowUnix()-GatherFieldBoostedStart)<900 && (nowUnix()-LastGlitter)>900 && GlitterKey!="none") {
+						nm_setStatus("Interrupted", "Field Boosted")
+						return
+					}
+					GetRobloxClientPos(hwnd)
+					if (Mod(A_Index, 30) = 0) {
+						MouseMove windowX+windowWidth-30, windowY+offsetY+16
+						click
+					}
+					pBMScreen := Gdip_BitmapFromScreen(windowX+windowWidth//2-200 "|" windowY+offsetY+36 "|" windowWidth//2+200 "|" windowHeight-offsetY-36)
+					if (Gdip_ImageSearch(pBMScreen, bitmaps["makehoney"], , , , 400, 120, 2, , 2) = 1) {
+						SendInput "{" SC_E " down}"
+						Sleep 100
+						SendInput "{" SC_E " up}"
+					}
+					if ((Gdip_ImageSearch(pBMScreen, bitmaps["e_button"], , , , 400, 120, 2, , 6) = 0)
+						|| (Gdip_ImageSearch(pBMScreen, bitmaps["hiveballoon"], , windowWidth//2, windowHeight-offsetY-36-400, , , 40, , 3) = 1)) {
+						Gdip_DisposeImage(pBMScreen)
+						ballooncomplete:=1
+						break
+					}
+					Gdip_DisposeImage(pBMScreen)
+					Sleep 1000
+				}
+				if(ballooncomplete){
+					duration := DurationFromSeconds(BalloonConvertTime, "mm:ss")
+					nm_setStatus("Converting", "Balloon Refreshed`nTime: " duration)
+					MacroIniWrite LastConvertBalloon:=nowUnix(), "settings\nm_config.ini", "Settings", "LastConvertBalloon"
+					PostSubmacroMessage("background", 0x5554, 6, LastConvertBalloon)
+				}
 			}
 		}
+	} finally {
+		elapsed := MacroActivityElapsed(ConvertStartTime, nowUnix())
+		TotalConvertTime += elapsed
+		SessionConvertTime += elapsed
+		ConvertStartTime := 0
 	}
-	TotalConvertTime:=TotalConvertTime+(nowUnix()-ConvertStartTime)
-	SessionConvertTime:=SessionConvertTime+(nowUnix()-ConvertStartTime)
-	ConvertStartTime:=0
 }
+
 nm_setSprinkler(field, loc, dist){
 	global FwdKey, LeftKey, BackKey, RightKey, SC_1, SC_Space, KeyDelay, SprinklerType, MoveSpeedNum
 
@@ -21203,41 +21274,40 @@ ba_planter(){
 	}
 	nm_OpenMenu()
 }
-ba_GetNectarPercent(var){
-	global nectarnames, totalCom, totalMot, totalRef, totalSat, totalInv
-	static nectarcolors := Map("comforting",0x7E9EB3, "motivating",0x937DB3, "satisfying",0xB398A7, "refreshing",0x78B375, "invigorating",0xB35951)
-	for key, value in nectarnames {
-		if (var=value){
-			nectarColor := nectarcolors[StrLower(var)]
-			hwnd := GetRobloxHWND()
-			offsetY := GetYOffset(hwnd)
-			GetRobloxClientPos(hwnd)
-			try
-				result := PixelSearch(&bx2, &by2, windowX, windowY+offsetY+30, windowX+860, windowY+offsetY+150, nectarColor)
-			catch
-				result := 0
-			If (result = 1) {
-				nexty:=by2+1
-				pixels:=1
-				loop 38 {
-					OutputVar := PixelGetColor(bx2, nexty)
-					If (OutputVar=nectarColor) {
-						nexty:=nexty+1
-						pixels:=pixels+1
-					} else {
-						nectarpercent:=round(pixels/38*100, 0)
+ba_GetNectarPercent(var) {
+	global totalCom, totalMot, totalRef, totalSat, totalInv
+	static nectarColors := Map("comforting",0x7E9EB3, "motivating",0x937DB3, "satisfying",0xB398A7, "refreshing",0x78B375, "invigorating",0xB35951)
+	name := StrLower(var)
+	if !nectarColors.Has(name)
+		return 0
+	percentage := 0
+	hwnd := GetRobloxHWND()
+	if hwnd && GetRobloxClientPos(hwnd) {
+		offsetY := GetYOffset(hwnd)
+		top := windowY+offsetY+30
+		bottom := Min(windowY+windowHeight-1, windowY+offsetY+150)
+		right := Min(windowX+windowWidth-1, windowX+860)
+		color := nectarColors[name]
+		if top <= bottom && windowX <= right {
+			found := false
+			try found := PixelSearch(&x, &y, windowX, top, right, bottom, color)
+			if found {
+				pixels := 1
+				Loop 37 {
+					if y+A_Index >= windowY+windowHeight
 						break
-					}
+					pixel := 0
+					try pixel := PixelGetColor(x, y+A_Index)
+					if pixel != color
+						break
+					pixels++
 				}
-			} else {
-				nectarpercent:=0
+				percentage := Min(100, Round(pixels*100/38))
 			}
 		}
 	}
-	if (nectarpercent=100)
-		nectarpercent:=99.99
-	total%SubStr(var, 1, 3)% := nectarpercent
-	return nectarpercent
+	total%SubStr(var, 1, 3)% := percentage
+	return percentage
 }
 ba_getLastField(currentnectar){
 	global ComfortingFields, RefreshingFields, SatisfyingFields, MotivatingFields, InvigoratingFields
@@ -22584,17 +22654,18 @@ stop(*){
 	nm_endWalk()
 	sendinput "{" FwdKey " up}{" BackKey " up}{" LeftKey " up}{" RightKey " up}{" SC_Space " up}"
 	Click "Up"
-	if(MacroState) {
-		TotalRuntime:=TotalRuntime+(nowUnix()-MacroStartTime)
-		SessionRuntime:=SessionRuntime+(nowUnix()-MacroStartTime)
-		if(!GatherStartTime)
-			GatherStartTime:=nowUnix()
-		TotalGatherTime:=TotalGatherTime+(nowUnix()-GatherStartTime)
-		SessionGatherTime:=SessionGatherTime+(nowUnix()-GatherStartTime)
-		if(!ConvertStartTime)
-			ConvertStartTime:=nowUnix()
-		TotalConvertTime:=TotalConvertTime+(nowUnix()-ConvertStartTime)
-		SessionConvertTime:=SessionConvertTime+(nowUnix()-ConvertStartTime)
+	if MacroState {
+		tick := nowUnix()
+		runtime := MacroActivityElapsed(MacroStartTime, tick)
+		gathering := MacroActivityElapsed(GatherStartTime, tick)
+		converting := MacroActivityElapsed(ConvertStartTime, tick)
+		TotalRuntime += runtime
+		SessionRuntime += runtime
+		TotalGatherTime += gathering
+		SessionGatherTime += gathering
+		TotalConvertTime += converting
+		SessionConvertTime += converting
+		MacroStartTime := GatherStartTime := ConvertStartTime := 0
 	}
 	MacroIniUpdate("settings\nm_config.ini", "Status", Map("TotalRuntime", TotalRuntime, "SessionRuntime", SessionRuntime,
 		"TotalGatherTime", TotalGatherTime, "SessionGatherTime", SessionGatherTime,
@@ -22608,6 +22679,7 @@ stop(*){
 ;PAUSE MACRO
 nm_Pause(*){
 	global
+	static pausedGather := false, pausedConvert := false
 	if(state="startup")
 		return
 	if(A_IsPaused) {
@@ -22638,8 +22710,10 @@ nm_Pause(*){
 			try MacroPost 0x5552, 23, MacroState
 		youDied:=0
 		;manage runtimes
-		MacroStartTime:=nowUnix()
-		GatherStartTime:=nowUnix()
+		tick := nowUnix()
+		MacroStartTime := tick
+		GatherStartTime := pausedGather ? tick : 0
+		ConvertStartTime := pausedConvert ? tick : 0
 		DetectHiddenWindows 0
 		nm_setStatus(PauseState, PauseObjective)
 	} else {
@@ -22664,13 +22738,20 @@ nm_Pause(*){
 		PauseState:=state
 		PauseObjective:=objective
 		;manage runtimes
-		TotalRuntime:=TotalRuntime+(nowUnix()-MacroStartTime)
-		PausedRuntime:=PausedRuntime+(nowUnix()-MacroStartTime)
-		SessionRuntime:=SessionRuntime+(nowUnix()-MacroStartTime)
-		if(GatherStartTime) {
-			TotalGatherTime:=TotalGatherTime+(nowUnix()-GatherStartTime)
-			SessionGatherTime:=SessionGatherTime+(nowUnix()-GatherStartTime)
-		}
+		tick := nowUnix()
+		runtime := MacroActivityElapsed(MacroStartTime, tick)
+		gathering := MacroActivityElapsed(GatherStartTime, tick)
+		converting := MacroActivityElapsed(ConvertStartTime, tick)
+		pausedGather := GatherStartTime > 0
+		pausedConvert := ConvertStartTime > 0
+		TotalRuntime += runtime
+		PausedRuntime += runtime
+		SessionRuntime += runtime
+		TotalGatherTime += gathering
+		SessionGatherTime += gathering
+		TotalConvertTime += converting
+		SessionConvertTime += converting
+		MacroStartTime := GatherStartTime := ConvertStartTime := 0
 		MacroIniWrite TotalRuntime, "settings\nm_config.ini", "Status", "TotalRuntime"
 		DetectHiddenWindows 0
 		nm_setStatus("Paused", "Press " PauseHotkey " to Continue")
