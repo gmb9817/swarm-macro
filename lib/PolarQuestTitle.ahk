@@ -1,13 +1,28 @@
 ; Uses the built-in Windows OCR API, as Natro's StatMonitor does.
 nm_PolarQuestTitle(pPanel, questNames, deadline := 0) {
+	for row in nm_ReadQuestHeaders(pPanel, deadline, "i)^p[o0][li1]ar\s+bear\s*[:;]?\s*(.+)$") {
+		if RegExMatch(row.text, "i)^p[o0][li1]ar\s+bear\s*[:;]?\s*(.+)$", &match) {
+			name := nm_NormalizeQuestName(match[1])
+			for key in questNames {
+				canonical := nm_NormalizeQuestName(key)
+				if name = canonical || InStr(name, canonical " ") = 1
+					return {key:key, y:row.y}
+			}
+			return {key:"", y:row.y, text:row.text}
+		}
+	}
+	return 0
+}
+
+nm_ReadQuestHeaders(pPanel, deadline := 0, stopAt := "") {
 	static known := Map()
 	width := Gdip_GetImageWidth(pPanel)
 	height := Gdip_GetImageHeight(pPanel)
-	headingHeight := 30, headingColor := 0xe5f0f7
+	headingHeight := 30, headingColor := 0xe5f0f7, headers := []
 	if width < 10 || height <= headingHeight
-		return 0
+		return headers
 	if Gdip_LockBits(pPanel, 0, 0, width, height, &stride := 0, &scan := 0, &data := 0, 1)
-		return 0
+		return headers
 	candidates := []
 	try {
 		y := 1
@@ -34,7 +49,7 @@ nm_PolarQuestTitle(pPanel, questNames, deadline := 0) {
 
 	for row in candidates {
 		if deadline && A_TickCount >= deadline
-			return 0
+			return headers
 		if known.Has(row.key) {
 			title := known[row.key]
 		} else {
@@ -51,17 +66,11 @@ nm_PolarQuestTitle(pPanel, questNames, deadline := 0) {
 				known.Clear()
 			known[row.key] := title
 		}
-		if RegExMatch(title, "i)^p[o0][li1]ar\s+bear\s*[:;]?\s*(.+)$", &match) {
-			name := nm_NormalizeQuestName(match[1])
-			for key in questNames {
-				canonical := nm_NormalizeQuestName(key)
-				if name = canonical || InStr(name, canonical " ") = 1
-					return {key:key, y:row.y}
-			}
-			return {key:"", y:row.y, text:title}
-		}
+		headers.Push({y:row.y, text:title})
+		if stopAt != "" && RegExMatch(title, stopAt)
+			break
 	}
-	return 0
+	return headers
 }
 
 nm_NormalizeQuestName(name) {

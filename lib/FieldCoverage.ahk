@@ -1,0 +1,61 @@
+; Cover the marked rectangle in alternating lanes, with bounded movement legs.
+FieldCoverageStep(position, profile, margin, spacing, &route) {
+	pad := 0.35 + margin + 0.16
+	bounds := [[profile.left+pad, profile.right-pad], [profile.back+pad, profile.front-pad]]
+	if bounds[1][2]-bounds[1][1] < 0.35 || bounds[2][2]-bounds[2][1] < 0.35
+		return 0
+	if !route
+		route := {axis:(profile.right-profile.left >= profile.front-profile.back ? 1 : 2), direction:1, lane:0, laneDirection:1}
+	axis := route.axis, cross := 3-axis
+	low := bounds[cross][1], high := bounds[cross][2]
+	lanes := Max(1, Ceil((high-low)/spacing))
+	if !route.lane
+		route.lane := 1 + Round(lanes*(Min(high, Max(low, position[cross]))-low)/(high-low))
+	route.lane := Min(lanes+1, Max(1, route.lane))
+	targetCross := low + (high-low)*(route.lane-1)/lanes
+	if Abs(targetCross-position[cross]) > 0.16
+		return [cross, FieldBoundedLeg(targetCross-position[cross])]
+
+	end := bounds[axis][route.direction > 0 ? 2 : 1]
+	if Abs(end-position[axis]) > 0.16
+		return [axis, FieldBoundedLeg(end-position[axis])]
+
+	if route.lane + route.laneDirection < 1 || route.lane + route.laneDirection > lanes+1
+		route.laneDirection *= -1
+	route.lane += route.laneDirection
+	route.direction *= -1
+	targetCross := low + (high-low)*(route.lane-1)/lanes
+	return [cross, FieldBoundedLeg(targetCross-position[cross])]
+}
+
+FieldBoundedLeg(distance, limit := 1.85) => Max(-limit, Min(limit, distance))
+
+; A single round graphic can be an attack effect. Associate sightings in field coordinates.
+FieldTrackTokens(candidates, position, profile, &tracks, tick, frameNumber) {
+	index := tracks.Length
+	while index {
+		if tick-tracks[index].last > 900
+			tracks.RemoveAt(index)
+		index--
+	}
+	verified := []
+	for candidate in candidates {
+		delta := TokenScreenToTiles(profile, candidate.x, candidate.ground)
+		x := position[1]+delta[1], y := position[2]+delta[2]
+		if !TokenInsideField(x, y, profile)
+			continue
+		best := 0, closest := 0.42**2
+		for track in tracks {
+			distance := (track.x-x)**2+(track.y-y)**2
+			if track.frame != frameNumber && distance <= closest
+				best := track, closest := distance
+		}
+		if !best {
+			tracks.Push({x:x, y:y, last:tick, frame:frameNumber, hits:1})
+			continue
+		}
+		best.x := x, best.y := y, best.last := tick, best.frame := frameNumber, best.hits++
+		verified.Push(candidate)
+	}
+	return verified
+}

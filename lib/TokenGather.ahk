@@ -1,10 +1,14 @@
-TokenGatherCycle() {
+#Include "FieldCoverage.ahk"
+
+TokenGatherCycle(mode := "Token") {
 	global FieldName, FieldSprinklerLoc, FieldRotateDirection, FieldPatternShift, TokenCorrectionEnabled
 	global size, TokenOwnerHwnd
 	static movementUncertain := false, anchor := 0, anchorOrigin := [], anchorVariance := 0.0, sweepDirection := 0
 	static position := [0.0, 0.0], variance := 0.0
 	static nextReferenceCheck := 0, referenceVisible := false, nextFocusCheck := 0
 	static recentAttempts := [], blockedSince := 0, returnRequested := false, returnAttempt := 0, retryAt := 0
+	static coverage := 0, tracks := [], sightings := 0
+	wholeField := mode != "Token"
 	if returnRequested {
 		Sleep 350
 		return
@@ -12,15 +16,19 @@ TokenGatherCycle() {
 	hwnd := GetRobloxHWND()
 	if !hwnd || !WinActive("ahk_id " hwnd) || !TokenCorrectionEnabled || FieldSprinklerLoc != "Center" || FieldRotateDirection != "None" || FieldPatternShift {
 		TokenGatherNote("Use Center, MoveSpeed Correction, no camera rotation, and Gather w/Shift-Lock off.")
+		if wholeField
+			ExitApp
 		return
 	}
 	GetRobloxClientPos(hwnd)
 	profile := TokenProfile(FieldName, windowWidth, windowHeight)
 	if !profile {
-		TokenGatherNote("No matching Token calibration. Run Token Calibration.ahk in this field first.")
+		TokenGatherNote("No matching field calibration. Run TOKEN-CALIBRATE.bat in this field first.")
+		if wholeField
+			ExitApp
 		return
 	}
-	radius := Min(3, size * 2)
+	radius := wholeField ? Sqrt(Max(Abs(profile.left),Abs(profile.right))**2+Max(Abs(profile.back),Abs(profile.front))**2)+1 : Min(3, size*2)
 	if A_TickCount >= nextReferenceCheck {
 		referenceVisible := false
 		if !anchor && !movementUncertain {
@@ -32,24 +40,33 @@ TokenGatherCycle() {
 		} else if anchor {
 			dx := anchorOrigin[1]-position[1], dy := anchorOrigin[2]-position[2]
 			predictedX := dx*profile.xx+dy*profile.yx, predictedY := dx*profile.xy+dy*profile.yy
-			shift := TokenAnchorOffset(hwnd, profile, anchor, predictedX, predictedY, variance)
+			grid := TokenSceneGrid(hwnd, profile)
+			shift := grid ? TokenSceneOffset(grid, anchor, predictedX, predictedY, variance) : 0
 			measured := TokenAnchorPosition(shift, anchorOrigin, position, profile, radius, variance)
 			if measured {
 				position := measured
 				variance := anchorVariance+0.1**2
 				movementUncertain := false
 				referenceVisible := true
+				if wholeField && (shift.background || shift.matches*4 >= anchor.near.Length*3)
+					&& ((position[1]-anchorOrigin[1])**2+(position[2]-anchorOrigin[2])**2 > 1.5**2) {
+					replacement := TokenSceneReference(grid)
+					if replacement {
+						anchor := replacement, anchorOrigin := position.Clone()
+						anchorVariance := variance + 0.08**2
+					}
+				}
 				TokenGatherTrace("Position checked against " shift.matches "/" anchor.near.Length " field-edge patches"
 					(shift.background ? ", with background agreement: " : ": ")
 					Round(position[1],2) " tiles right, " Round(position[2],2) " tiles forward from start.", "reference")
 			}
 		}
-		nextReferenceCheck := A_TickCount+(referenceVisible ? 700 : 450)
+		nextReferenceCheck := A_TickCount+(referenceVisible ? (wholeField ? 350 : 700) : 450)
 	}
 	margin := 0.12 + Sqrt(variance)
 	if !referenceVisible
 		TokenGatherTrace("Using movement speed and key directions while scene outlines are unavailable.", "estimate")
-	if movementUncertain || margin >= radius*0.75 || !TokenInsideField(position[1], position[2], profile) {
+	if movementUncertain || (wholeField && !anchor) || margin >= (wholeField ? 0.82 : radius*0.75) || !TokenInsideField(position[1], position[2], profile) {
 		if !blockedSince
 			blockedSince := A_TickCount
 		TokenGatherTrace("Position uncertain; movement is on hold.", "uncertain")
@@ -78,12 +95,17 @@ TokenGatherCycle() {
 			break
 		margin := 0.12 + Sqrt(variance)
 		scanStart := A_TickCount
-		if margin >= radius*0.75 || !TokenInsideField(position[1], position[2], profile)
+		if margin >= (wholeField ? 0.82 : radius*0.75) || !TokenInsideField(position[1], position[2], profile)
 			break
 		if !TokenPointSafe(position[1], position[2], profile, radius, margin) {
 			target := TokenCenterPath(position)
 			action := "return"
 			TokenGatherTrace("Returning to center after reaching the safe movement limit.", "recenter")
+		} else if mode = "Roam" {
+			leg := FieldCoverageStep(position, profile, margin, 1.35, &coverage)
+			if !leg
+				break
+			target := [leg], action := "sweep"
 		} else {
 			; The camera is centered on the player. From one side of the
 			; field, a reachable token can be farther than the start radius.
@@ -93,8 +115,10 @@ TokenGatherCycle() {
 			if frame {
 				try {
 					candidates := TokenDetectDiscs(frame.bitmap, frame.left, frame.top)
-					target := TokenChoose(candidates, position, profile, radius, margin, recentAttempts)
 					scanCount := candidates.Length
+					if mode = "Hunt"
+						candidates := FieldTrackTokens(candidates, position, profile, &tracks, A_TickCount, ++sightings)
+					target := TokenChoose(candidates, position, profile, radius, margin, recentAttempts)
 					if !target && A_TickCount >= nextFocusCheck && A_TickCount+150 < deadline {
 						nextFocusCheck := A_TickCount+1700
 						focus := TokenDetectFocus(frame.bitmap, frame.left, frame.top)
@@ -110,20 +134,26 @@ TokenGatherCycle() {
 					(A_TickCount-scanStart) " ms).", "no-target", 1000)
 				if moved
 					break
-				target := TokenSweep(position, profile, radius, margin, &sweepDirection)
+				if mode = "Hunt" {
+					leg := FieldCoverageStep(position, profile, margin, 1.55, &coverage)
+					target := leg ? [leg] : 0
+				} else
+					target := TokenSweep(position, profile, radius, margin, &sweepDirection)
 				if !target
 					break
 				action := "sweep"
-				TokenGatherTrace("Sweeping " Round(Abs(target[1][2]),2) " tiles inside the " radius "-tile radius.", "sweep")
+				TokenGatherTrace("Sweeping " Round(Abs(target[1][2]),2) " tiles" (wholeField ? " inside the marked field." : " inside the " radius "-tile radius."), "sweep")
 			}
 		}
+		partial := false
 		for leg, step in target {
 			if A_TickCount >= deadline || !WinActive("ahk_id " hwnd) {
 				if action = "target"
 					TokenGatherTrace("Candidate selected but input was deferred: scan deadline or window focus.", "target-deferred", 1000)
 				break 2
 			}
-			axis := step[1], amount := step[2], prior := position[axis]
+			axis := step[1], amount := wholeField && action != "return" ? FieldBoundedLeg(step[2]) : step[2], prior := position[axis]
+			partial := partial || Abs(amount-step[2]) > 0.01
 			x := position[1] + (axis = 1 ? amount : 0)
 			y := position[2] + (axis = 2 ? amount : 0)
 			safe := action = "return" ? TokenInsideField(x, y, profile)
@@ -146,12 +176,12 @@ TokenGatherCycle() {
 				TokenGatherTrace("Following token from current position (started after " inputDelay
 					" ms, estimated " Round(Abs(position[axis]-prior),2) " tiles).", "target-moved", 750)
 		}
-		if action = "target"
+		if action = "target" && !partial
 			recentAttempts.Push({x:position[1], y:position[2], tick:A_TickCount})
 		else if action = "return"
 			break
 	}
-	Sleep (moved ? 45 : 110)
+	Sleep (moved ? (wholeField ? 10 : 45) : 110)
 }
 
 TokenRequestReturn(owner) {

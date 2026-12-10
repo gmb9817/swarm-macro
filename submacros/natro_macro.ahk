@@ -31,6 +31,7 @@ You should have received a copy of the license along with Natro Macro. If not, p
 #Include "Roblox.ahk"
 #Include "PolarQuestTitle.ahk"
 #Include "ActivityProgress.ahk"
+#Include "StoryQuests.ahk"
 #Include "DurationFromSeconds.ahk"
 #Include "nowUnix.ahk"
 #Include "ErrorHandling.ahk"
@@ -194,6 +195,9 @@ nm_importPatterns()
 	if FileExist(A_WorkingDir "\lib\TokenGather.ahk") {
 		patterns["Token"] := "TokenGatherCycle()"
 		patternlist.Push("Token")
+		patterns["Roam"] := 'TokenGatherCycle("Roam")'
+		patterns["Hunt"] := 'TokenGatherCycle("Hunt")'
+		patternlist.Push("Roam", "Hunt")
 	}
 }
 
@@ -679,6 +683,7 @@ nm_importConfig()
 		, "PolarQuestProgress", "Unknown"
 		, "HoneyQuestCheck", 0
 		, "HoneyQuestProgress", "Unknown"
+		, "StoryQuestCheck", 0
 		, "BlackQuestCheck", 0
 		, "BlackQuestProgress", "Unknown"
 		, "LastBlackQuest", 1
@@ -1992,6 +1997,7 @@ sprinklerImages := ["saturator"]
 ReconnectDelay:=0
 GatherStartTime := ConvertStartTime := 0
 QuestAnt := 0
+global StoryQuestTask := 0, StoryQuestComplete := false
 QuestBlueBoost := 0
 QuestRedBoost := 0
 HiveConfirmed := 0
@@ -3186,6 +3192,7 @@ MainGui.Add("Text", "x8 y51 w145 h78 vPolarQuestProgress", StrReplace(PolarQuest
 
 (GuiCtrl := MainGui.Add("CheckBox", "x80 y131 vHoneyQuestCheck Disabled Checked" HoneyQuestCheck, "Enable")).Section := "Quests", GuiCtrl.OnEvent("Click", nm_saveConfig)
 MainGui.Add("Text", "x8 y145 w143 h20 vHoneyQuestProgress", StrReplace(HoneyQuestProgress, "|", "`n"))
+(GuiCtrl := MainGui.Add("CheckBox", "x8 y165 vStoryQuestCheck Disabled Checked" StoryQuestCheck, "정규 퀘스트")).Section := "Quests", GuiCtrl.OnEvent("Click", nm_saveConfig)
 
 MainGui.Add("Text", "x8 y184 +BackgroundTrans", "Gather Limit:")
 MainGui.Add("Text", "x+4 y183 w36 h16 0x201 +Center")
@@ -3978,6 +3985,7 @@ nm_TabQuestsLock(){
 	MainGui["BrownQuestCheck"].Enabled := 0
 	MainGui["QuestGatherMins"].Enabled := 0
 	MainGui["QuestBoostCheck"].Enabled := 0
+	MainGui["StoryQuestCheck"].Enabled := 0
 	MainGui["QGRBLeft"].Enabled := 0
 	MainGui["QGRBRight"].Enabled := 0
 }
@@ -3994,6 +4002,7 @@ nm_TabQuestsUnLock(){
 	MainGui["BrownQuestCheck"].Enabled := 1
 	MainGui["QuestGatherMins"].Enabled := 1
 	MainGui["QuestBoostCheck"].Enabled := 1
+	MainGui["StoryQuestCheck"].Enabled := 1
 	MainGui["QGRBLeft"].Enabled := 1
 	MainGui["QGRBRight"].Enabled := 1
 }
@@ -16172,7 +16181,7 @@ nm_GoGather(){
 		, QuestLadybugs, QuestRhinoBeetles, QuestSpider, QuestMantis, QuestScorpions, QuestWerewolf
 		, GatherStartTime, TotalGatherTime, SessionGatherTime, ConvertStartTime, TotalConvertTime, SessionConvertTime
 		, GameFrozenCounter
-		, BlackQuestCheck, BrownQuestCheck, BuckoQuestCheck, RileyQuestCheck, PolarQuestCheck
+		, StoryQuestCheck, BlackQuestCheck, BrownQuestCheck, BuckoQuestCheck, RileyQuestCheck, PolarQuestCheck
 		, BlackQuestComplete, BrownQuestComplete, BuckoQuestComplete, RileyQuestComplete, PolarQuestComplete
 		, TokenReturnRequested
 
@@ -16254,7 +16263,7 @@ nm_GoGather(){
 			}
 		}
 		;questing override
-		if((BlackQuestCheck || BrownQuestCheck || BuckoQuestCheck || RileyQuestCheck || PolarQuestCheck) && (QuestGatherField && QuestGatherField!="None")){
+		if((StoryQuestCheck || BlackQuestCheck || BrownQuestCheck || BuckoQuestCheck || RileyQuestCheck || PolarQuestCheck) && (QuestGatherField && QuestGatherField!="None")){
 			fieldOverrideReason:="Quest"
 			thisfield:=QuestGatherField
 			if(QuestGatherField=FieldName1) {
@@ -16513,7 +16522,7 @@ nm_GoGather(){
 		AFCLRKey:=RightKey
 	}
 	;set FDC switch
-	FDCEnabled := (FieldDriftCheck && (FieldPattern != "Stationary") && (FieldPattern != "Token"))
+	FDCEnabled := (FieldDriftCheck && (FieldPattern != "Stationary") && !IsFieldTrackingPattern(FieldPattern))
 
 	;gather loop
 	hwnd := GetRobloxHWND()
@@ -16563,7 +16572,7 @@ nm_GoGather(){
 					interruptReason := "Night"
 					break
 				}
-				if FieldPattern = "Token" && TokenReturnRequested {
+				if IsFieldTrackingPattern(FieldPattern) && TokenReturnRequested {
 					interruptReason := "Token position lost"
 					break
 				}
@@ -16661,7 +16670,7 @@ nm_GoGather(){
 			Sleep 50
 		}
 
-		if !interruptReason && FieldPattern = "Token" && (TokenReturnRequested || !currentWalk.pid || !ProcessExist(currentWalk.pid))
+		if !interruptReason && IsFieldTrackingPattern(FieldPattern) && (TokenReturnRequested || !currentWalk.pid || !ProcessExist(currentWalk.pid))
 			interruptReason := "Token position lost"
 
 		Click "Up"
@@ -16734,9 +16743,11 @@ nm_GoGather(){
 		}
 	}
 }
+IsFieldTrackingPattern(pattern) => pattern = "Token" || pattern = "Roam" || pattern = "Hunt"
+
 nm_RequestTokenReturn(senderPid, *) {
 	global currentWalk, FieldPattern, TokenReturnRequested
-	if !IsSet(FieldPattern) || FieldPattern != "Token" || currentWalk.name != "pattern" || senderPid != currentWalk.pid
+	if !IsSet(FieldPattern) || !IsFieldTrackingPattern(FieldPattern) || currentWalk.name != "pattern" || senderPid != currentWalk.pid
 		return 0
 	TokenReturnRequested := true
 	return 1
@@ -16782,7 +16793,7 @@ nm_gather(pattern, index, patternsize:="M", reps:=1, facingcorner:=0){
 			FieldRotateTimes:=' FieldRotateTimes '
 			FieldDriftCheck:=' FieldDriftCheck '
 			TokenCorrectionEnabled:=' NewWalk '
-			TokenOwnerHwnd:=' (pattern = "Token" ? A_ScriptHwnd : 0) '
+			TokenOwnerHwnd:=' (IsFieldTrackingPattern(pattern) ? A_ScriptHwnd : 0) '
 			nm_CameraRotation(Dir, count) {
 				Static LR := 0, UD := 0, init := OnExit((*) => send("{" Rot%(LR > 0 ? "Left" : "Right")% " " Mod(Abs(LR), 8) "}{" Rot%(UD > 0 ? "Up" : "Down")% " " Abs(UD) "}"), -1)
 				send "{" Rot%Dir% " " count "}"
@@ -16871,7 +16882,7 @@ nm_createWalk(movement, name:="", vars:="") ; this function generates the 'walk'
 	#Include "Roblox.ahk"
 	'
 	)
-	. ((name = "pattern" && movement = "TokenGatherCycle()") ? "`n#Include `"TokenGather.ahk`"`n" : "")
+	. ((name = "pattern" && SubStr(movement, 1, 17) = "TokenGatherCycle(") ? "`n#Include `"TokenGather.ahk`"`n" : "")
 
 	; #Include Walk.ahk performs most of the initialisation, i.e. creating bitmaps and storing the necessary functions
 	; MoveSpeedNum must contain the exact in-game movespeed without buffs so the script can calculate the true base movespeed
@@ -18659,25 +18670,30 @@ nm_hotbar(boost:=0){
 
 ;quest functions //todo: pending rewrite: lots of code duplication and inefficiencies!
 nm_QuestRotate(){
-	global QuestGatherField, RotateQuest, BlackQuestCheck, BlackQuestComplete, LastBlackQuest, BrownQuestCheck, BuckoQuestCheck, BuckoQuestComplete, RileyQuestCheck, RileyQuestComplete, HoneyQuestCheck, PolarQuestCheck, GatherFieldBoostedStart, LastGlitter, MondoBuffCheck, PMondoGuid, LastGuid, MondoAction, LastMondoBuff, bitmaps
+	global QuestGatherField, RotateQuest, StoryQuestCheck, BlackQuestCheck, BlackQuestComplete, LastBlackQuest, BrownQuestCheck, BuckoQuestCheck, BuckoQuestComplete, RileyQuestCheck, RileyQuestComplete, HoneyQuestCheck, PolarQuestCheck, GatherFieldBoostedStart, LastGlitter, MondoBuffCheck, PMondoGuid, LastGuid, MondoAction, LastMondoBuff, bitmaps
 
-	if ((BlackQuestCheck=0) && (BrownQuestCheck=0) && (BuckoQuestCheck=0) && (RileyQuestCheck=0) && (HoneyQuestCheck=0) && (PolarQuestCheck=0))
+	if (!StoryQuestCheck && (BlackQuestCheck=0) && (BrownQuestCheck=0) && (BuckoQuestCheck=0) && (RileyQuestCheck=0) && (HoneyQuestCheck=0) && (PolarQuestCheck=0))
 		return
 	if (nm_NightInterrupt() || nm_MondoInterrupt() || nm_GatherBoostInterrupt())
 		return
 
+	if !IsSet(QuestGatherField) || QuestGatherField = ""
+		QuestGatherField := "None"
 	;open quest log
 	nm_OpenMenu("questlog")
 
 	;polar bear quest
 	nm_PolarQuest()
+	if (QuestGatherField = "None" || (IsSet(RotateQuest) && RotateQuest = "Story")) && StoryQuestCheck && nm_StoryQuestVisit()
+		return
 
 	if (QuestGatherField = "None") {
 		;black bear quest first
-		nm_BlackQuest()
+		if !StoryQuestCheck
+			nm_BlackQuest()
 
 		;black bear quest is complete but not yet time to turn in, move onto next quest
-		if(BlackQuestCheck=0 || (BlackQuestComplete && (nowUnix()-LastBlackQuest)<3600)) {
+		if(StoryQuestCheck || BlackQuestCheck=0 || (BlackQuestComplete && (nowUnix()-LastBlackQuest)<3600)) {
 			;bucko quest
 			nm_BuckoQuest()
 			if(BuckoQuestCheck=0 || BuckoQuestComplete=2) {

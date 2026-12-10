@@ -146,12 +146,12 @@
               <h3 id="editor-title">밭 설정</h3>
               <div class="inputs">
                 <label>밭<select name="field"></select></label>
-                <label>채집 방식<select name="pattern"><option value="snake">지그재그</option><option value="token">토큰 따라가기</option><option value="stationary">제자리 채집</option></select></label>
+                <label>채집 방식<select name="pattern"><option value="snake">지그재그</option><option value="token">토큰 따라가기</option><option value="roam">밭 전체 순회</option><option value="hunt">밭 순회 + 토큰 추적</option><option value="stationary">제자리 채집</option></select></label>
                 <label>최대 채집 시간 (분)<input name="minutes" type="number" min="1" max="120" required></label>
                 <label>가방이 이만큼 차면 복귀 (%)<input name="capacity" type="number" min="1" max="100" required></label>
                 <label class="calibration" id="calibration" hidden><input type="checkbox" name="calibrated">이 밭의 화면 보정 완료</label>
               </div>
-              <p class="hint" id="token-hint" hidden>토큰을 따라가려면 해당 밭을 보정하고 이동속도 보정을 켜 주세요.</p>
+              <p class="hint" id="token-hint" hidden>이 채집 방식에는 밭 화면 보정과 이동속도 보정이 필요해요.</p>
               <details>
                 <summary>고급 설정</summary>
                 <div class="inputs">
@@ -211,7 +211,8 @@
 <script>
 "use strict";
 const fields = {pine:"소나무숲", stump:"그루터기밭", dandelion:"민들레밭", rose:"장미밭", pumpkin:"호박밭", spider:"거미밭", pepper:"고추밭", mountain:"산꼭대기", blueberry:"블루베리밭", blueflower:"파란 꽃밭"};
-const patterns = {snake:"지그재그", token:"토큰 따라가기", stationary:"제자리 채집"};
+const patterns = {snake:"지그재그", token:"토큰 따라가기", roam:"밭 전체 순회", hunt:"밭 순회 + 토큰 추적", stationary:"제자리 채집"};
+const trackingPatterns = new Set(["token","roam","hunt"]);
 const sizes = {small:"좁게", medium:"보통", large:"넓게"};
 const spots = {center:"중앙", upperLeft:"왼쪽 위"};
 const pages = {
@@ -222,7 +223,7 @@ const pages = {
   settings:["기본 설정","벌집 위치와 화면 인식에 필요한 값을 맞춰요."]
 };
 const preferences = {
-  quest:[["polar","북극곰","퀘스트 제목을 글자로 읽고, 필요하면 이미지로 다시 찾아요."],["brown","갈색곰","퀘스트 제목과 목표를 이미지로 찾아요."],["black","검은곰","벌이 채집할 수 있는 목표를 확인해요."]]
+  quest:[["story","정규 퀘스트 우선","꽃가루와 지원하는 몹 목표를 처리해요. 검은곰은 수락과 제출도 지원해요."],["polar","북극곰","퀘스트 제목을 글자로 읽고, 필요하면 이미지로 다시 찾아요."],["brown","갈색곰","퀘스트 제목과 목표를 이미지로 찾아요."],["black","검은곰","벌이 채집할 수 있는 목표를 확인해요."]]
 };
 const collectGroups = {
   dispensers:{title:"디스펜서",items:[
@@ -273,7 +274,7 @@ const matchItems = [
 const initial = {
   queue:[{field:"pine",pattern:"snake",minutes:10,capacity:95,size:"medium",spot:"upperLeft"},{field:"stump",pattern:"token",minutes:12,capacity:95,size:"large",spot:"center",calibrated:true}],
   settings:{hive:3,speed:27.5,language:"english",speedCorrection:true},
-  preferences:{polar:false,brown:false,black:false},
+  preferences:{story:false,polar:false,brown:false,black:false},
   planter:{enabled:false,field:"pine",harvest:100}
 };
 const key = "swarm-macro-ui-preview-v2";
@@ -341,8 +342,8 @@ function showEditor(index, focus = true) {
   editor.elements.calibrated.checked = Boolean(row.calibrated);
   $("editor-title").textContent = index === -1 ? "채집할 밭 추가" : fields[row.field] + " 설정";
   $("remove").hidden = index === -1;
-  $("token-hint").hidden = row.pattern !== "token";
-  $("calibration").hidden = row.pattern !== "token";
+  $("token-hint").hidden = !trackingPatterns.has(row.pattern);
+  $("calibration").hidden = !trackingPatterns.has(row.pattern);
   $("choose").hidden = true;
   editor.hidden = false;
   renderQueue();
@@ -555,7 +556,7 @@ $("queue").addEventListener("click",event => {
   announce(fields[config.queue[to].field] + "을 " + (to + 1) + "번째로 옮겼어요.");
 });
 editor.elements.pattern.addEventListener("change",() => {
-  const token = editor.elements.pattern.value === "token";
+  const token = trackingPatterns.has(editor.elements.pattern.value);
   $("token-hint").hidden = !token;
   $("calibration").hidden = !token;
   if (token) editor.elements.spot.value = "center";
@@ -633,11 +634,11 @@ $("collect-grid").addEventListener("change",event => {
   updateCollectControls();
 });
 $("start").addEventListener("click",() => {
-  const invalidToken = config.queue.find(row => row.pattern === "token" && (!config.settings.speedCorrection || !row.calibrated || row.spot !== "center"));
+  const invalidTracking = config.queue.find(row => trackingPatterns.has(row.pattern) && (!config.settings.speedCorrection || !row.calibrated || row.spot !== "center"));
   const message = editorDirty ? "채집 설정을 저장하거나 취소한 뒤 시작해 주세요."
     : !config.queue.length ? "먼저 채집할 밭을 하나 이상 추가해 주세요."
     : config.settings.language !== "english" ? "기본 설정에서 게임 화면 언어를 영어로 맞춰 주세요."
-    : invalidToken ? fields[invalidToken.field] + "의 토큰 채집에 중앙 스프링클러, 이동속도 보정, 밭 보정이 필요해요." : "";
+    : invalidTracking ? fields[invalidTracking.field] + "의 선택한 채집 방식에 중앙 스프링클러, 이동속도 보정, 밭 보정이 필요해요." : "";
   $("notice").hidden = !message;
   if (message) { $("notice").textContent = message; return; }
   const resuming = phase === "paused";
