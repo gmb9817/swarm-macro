@@ -5,6 +5,7 @@ TokenGatherCycle(mode := "Token") {
 	global FieldName, FieldSprinklerLoc, FieldRotateDirection, FieldPatternShift, TokenCorrectionEnabled
 	global size, TokenOwnerHwnd
 	static movementUncertain := false, anchor := 0, anchorOrigin := [], anchorVariance := 0.0, sweepDirection := 0
+	static startAnchor := 0
 	static position := [0.0, 0.0], variance := 0.0
 	static nextReferenceCheck := 0, referenceVisible := false, nextFocusCheck := 0
 	static recentAttempts := [], blockedSince := 0, returnRequested := false, returnAttempt := 0, retryAt := 0
@@ -35,31 +36,47 @@ TokenGatherCycle(mode := "Token") {
 	if A_TickCount >= nextReferenceCheck {
 		referenceVisible := false
 		if !anchor && !movementUncertain {
-			anchor := TokenCreateAnchor(hwnd, profile)
+			anchor := TokenCreateAnchor(hwnd, profile, position)
 			if anchor {
 				anchorOrigin := position.Clone(), anchorVariance := variance
+				if wholeField && anchor.HasOwnProp("ground")
+					startAnchor := anchor
 				referenceVisible := true
 			}
 		} else if anchor {
 			dx := anchorOrigin[1]-position[1], dy := anchorOrigin[2]-position[2]
 			predictedX := dx*profile.xx+dy*profile.yx, predictedY := dx*profile.xy+dy*profile.yy
 			grid := TokenSceneGrid(hwnd, profile)
-			shift := grid ? TokenSceneOffset(grid, anchor, predictedX, predictedY, variance) : 0
-			measured := TokenAnchorPosition(shift, anchorOrigin, position, profile, radius, variance)
+			measured := 0
+			; Reuse the first image near the start to remove drift from rolled anchors.
+			if grid && startAnchor && startAnchor != anchor && position[1]**2+position[2]**2 <= 1.5**2 {
+				shift := TokenGroundOffset(grid, startAnchor.ground, profile.projection, -position[1], -position[2], variance)
+				measured := TokenAnchorPosition(shift, [0,0], position, profile, radius, variance)
+				if measured
+					anchor := startAnchor, anchorOrigin := [0,0], anchorVariance := 0.0
+			}
+			if grid && !measured {
+				shift := anchor.HasOwnProp("ground")
+					? TokenGroundOffset(grid, anchor.ground, profile.projection, dx, dy, variance)
+					: TokenSceneOffset(grid, anchor, predictedX, predictedY, variance)
+				measured := TokenAnchorPosition(shift, anchorOrigin, position, profile, radius, variance)
+			}
 			if measured {
 				position := measured
-				variance := anchorVariance+0.1**2
+				variance := anchorVariance+(shift.HasOwnProp("delta") ? 0.14 : 0.1)**2
 				movementUncertain := false
 				referenceVisible := true
-				if wholeField && (shift.background || shift.matches*4 >= anchor.near.Length*3)
+				patchCount := shift.HasOwnProp("delta") ? anchor.ground.Length : anchor.near.Length
+				if wholeField && (shift.background || shift.matches*4 >= patchCount*3)
 					&& ((position[1]-anchorOrigin[1])**2+(position[2]-anchorOrigin[2])**2 > 1.5**2) {
-					replacement := TokenSceneReference(grid)
+					replacement := TokenSceneReference(grid, profile, position)
 					if replacement {
 						anchor := replacement, anchorOrigin := position.Clone()
 						anchorVariance := variance + 0.08**2
 					}
 				}
-				TokenGatherTrace("Position checked against " shift.matches "/" anchor.near.Length " field-edge patches"
+				TokenGatherTrace("Position checked against " shift.matches "/" patchCount
+					(shift.HasOwnProp("delta") ? " projected ground patches" : " field-edge patches")
 					(shift.background ? ", with background agreement: " : ": ")
 					Round(position[1],2) " tiles right, " Round(position[2],2) " tiles forward from start.", "reference")
 			}
@@ -105,7 +122,7 @@ TokenGatherCycle(mode := "Token") {
 			action := "return"
 			TokenGatherTrace("Returning to center after reaching the safe movement limit.", "recenter")
 		} else if mode = "Roam" {
-			leg := FieldCoverageStep(position, profile, margin, 1.35, &coverage, referenceVisible ? 3.15 : 1.85)
+			leg := FieldCoverageStep(position, profile, margin, 1.35, &coverage, referenceVisible ? 3.15 : 1.55)
 			if !leg
 				break
 			target := [leg], action := "sweep"
@@ -206,6 +223,10 @@ TokenGatherCycle(mode := "Token") {
 			recentAttempts.Push({x:position[1], y:position[2], tick:A_TickCount})
 		else if action = "return"
 			break
+		else if mode = "Roam" && Abs(target[1][2]) > 1.85 {
+			nextReferenceCheck := 0
+			break
+		}
 	}
 	Sleep (moved ? (wholeField ? 10 : 45) : 110)
 }
@@ -575,9 +596,9 @@ TokenDiscRim(grid, columns, rows, cx, cy, rx, ry, color) {
 	return corners <= 1
 }
 
-TokenCreateAnchor(hwnd, profile) {
+TokenCreateAnchor(hwnd, profile, position?) {
 	grid := TokenSceneGrid(hwnd, profile)
-	return grid ? TokenSceneReference(grid) : 0
+	return grid ? TokenSceneReference(grid, profile, position?) : 0
 }
 
 TokenAnchorOffset(hwnd, profile, reference, predictedX, predictedY, variance) {
@@ -640,7 +661,20 @@ TokenSceneEdges(bitmap) {
 	return {edges:edges, columns:columns, rows:rows, pixelX:width/columns, pixelY:height/rows}
 }
 
-TokenSceneReference(grid) {
+TokenSceneReference(grid, profile?, position?) {
+	if IsSet(profile) && IsSet(position) && profile.HasOwnProp("groundOrigin") && profile.groundOrigin {
+		patches := TokenScenePatches(grid, [0.16,0.24,0.32,0.40,0.60,0.68,0.76,0.84], [0.53,0.62,0.71,0.80])
+		ground := []
+		for patch in patches {
+			point := ProjectGroundPixel(profile.projection, patch.x, patch.y)
+			if !point || !TokenInsideField(position[1]+point.x-profile.groundOrigin.x,
+				position[2]+point.y-profile.groundOrigin.y, profile, 0.15)
+				continue
+			patch.tile := point
+			ground.Push(patch)
+		}
+		return ground.Length >= 5 ? {ground:ground} : 0
+	}
 	; Side strips span the field rim and nearby terrain. Upper strips view
 	; walls and other distant features, whose parallax differs from the rim.
 	near := TokenScenePatches(grid, [0.11,0.19,0.27,0.73,0.81,0.89], [0.44,0.54,0.63,0.71])
@@ -669,7 +703,8 @@ TokenScenePatches(grid, columns, rows) {
 				}
 			}
 			if edges.Length >= 13 && quiet.Length >= 26
-				patches.Push({edges:TokenSceneSample(edges,18), quiet:TokenSceneSample(quiet,10)})
+				patches.Push({edges:TokenSceneSample(edges,18), quiet:TokenSceneSample(quiet,10),
+					x:(x+0.5)*grid.pixelX,y:(y+0.5)*grid.pixelY})
 		}
 	}
 	return patches
@@ -682,6 +717,70 @@ TokenSceneSample(points, limit) {
 	Loop limit
 		sample.Push(points[Floor((A_Index-0.5)*points.Length/limit)+1])
 	return sample
+}
+
+TokenGroundOffset(grid, patches, projection, predictedX, predictedY, variance) {
+	started := A_TickCount
+	step := 0.10
+	reach := Min(9, Ceil((0.20+Sqrt(variance))/step))
+	centerX := Round(predictedX/step)*step, centerY := Round(predictedY/step)*step
+	minimum := Max(5, Ceil(patches.Length*0.40))
+	best := 0, candidates := []
+	Loop 2*reach+1 {
+		dy := centerY+(A_Index-reach-1)*step
+		Loop 2*reach+1 {
+			dx := centerX+(A_Index-reach-1)*step
+			match := TokenGroundScore(grid, patches, projection, dx, dy, minimum)
+			if !match
+				continue
+			candidates.Push(match)
+			if !best || match.score > best.score
+				best := match
+		}
+	}
+	if best {
+		center := best.delta
+		for dy in [-0.05,0,0.05] {
+			for dx in [-0.05,0,0.05] {
+				match := TokenGroundScore(grid, patches, projection, center[1]+dx, center[2]+dy, minimum)
+				if match && match.score > best.score
+					best := match
+			}
+		}
+		for match in candidates {
+			if (match.delta[1]-best.delta[1])**2+(match.delta[2]-best.delta[2])**2 >= 0.48**2
+				&& match.score >= best.score*0.92 {
+				best := 0
+				break
+			}
+		}
+	}
+	TokenGatherTrace("Ground position match took " (A_TickCount-started) " ms.", "ground-time", 15000)
+	return best
+}
+
+TokenGroundScore(grid, patches, projection, dx, dy, minimum) {
+	votes := 0, score := 0
+	left := projection.width, right := 0, top := projection.height, bottom := 0
+	for patch in patches {
+		pixel := GroundTileToPixel(projection, patch.tile.x+dx, patch.tile.y+dy)
+		if !pixel || pixel.x < 9*grid.pixelX || pixel.x >= (grid.columns-9)*grid.pixelX
+			|| pixel.y < 7*grid.pixelY || pixel.y >= (grid.rows-7)*grid.pixelY
+			continue
+		x := Round((pixel.x-patch.x)/grid.pixelX), y := Round((pixel.y-patch.y)/grid.pixelY)
+		offset := y*grid.columns+x
+		edges := TokenSceneHits(grid.edges, patch.edges, offset)/patch.edges.Length
+		if edges < 0.52
+			continue
+		quiet := TokenSceneHits(grid.edges, patch.quiet, offset)/patch.quiet.Length
+		if quiet < 0.50
+			continue
+		votes++, score += edges*0.8+quiet*0.2
+		left := Min(left,patch.x), right := Max(right,patch.x)
+		top := Min(top,patch.y), bottom := Max(bottom,patch.y)
+	}
+	spread := right-left >= projection.width*0.16 && bottom-top >= projection.height*0.075
+	return votes >= minimum && spread ? {delta:[dx,dy], matches:votes, score:score, background:false} : 0
 }
 
 TokenSceneOffset(grid, reference, predictedX, predictedY, variance) {
@@ -762,7 +861,8 @@ TokenSceneHits(edges, points, offset) {
 TokenAnchorPosition(shift, origin, estimate, profile, radius, variance) {
 	if !shift
 		return 0
-	offset := TokenScreenToTiles(profile, profile.footX+shift.x, profile.footY+shift.y)
+	offset := shift.HasOwnProp("delta") ? shift.delta
+		: TokenScreenToTiles(profile, profile.footX+shift.x, profile.footY+shift.y)
 	if shift.matches < 3 && (Abs(offset[1]) > 0.22 || Abs(offset[2]) > 0.22)
 		return 0
 	x := origin[1]-offset[1], y := origin[2]-offset[2]
