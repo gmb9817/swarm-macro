@@ -9,6 +9,7 @@ TokenGatherCycle(mode := "Token") {
 	static position := [0.0, 0.0], variance := 0.0
 	static nextReferenceCheck := 0, referenceVisible := false, nextFocusCheck := 0, movementEnded := 0
 	static referenceFailure := ""
+	static latestGroundView := 0, savedMovementAt := 0
 	static recentAttempts := [], blockedSince := 0, returnRequested := false, returnAttempt := 0, retryAt := 0
 	static coverage := 0, tracks := [], sightings := 0, nextVerify := 0
 	static profile := 0, profileField := ""
@@ -64,7 +65,7 @@ TokenGatherCycle(mode := "Token") {
 			if movementEnded && A_TickCount-movementEnded < 80
 				Sleep Max(1,80-(A_TickCount-movementEnded))
 			grid := TokenSceneGrid(hwnd, profile)
-			measured := 0, recovered := false
+			measured := 0, recovered := ""
 			; Reuse the first image near the start to remove drift from rolled anchors.
 			if grid && startAnchor && startAnchor != anchor && position[1]**2+position[2]**2 <= 1.5**2 {
 				shift := TokenGroundOffset(grid, startAnchor.ground, profile.projection, -position[1], -position[2], variance)
@@ -80,11 +81,12 @@ TokenGatherCycle(mode := "Token") {
 				if shift && !measured
 					referenceFailure := "visual shift outside the plausible movement or field bounds"
 			}
-			if grid && !measured && anchor.HasOwnProp("ground") && anchorHistory.Length > 1 {
+			if grid && !measured && anchor.HasOwnProp("ground") && (anchorHistory.Length > 1 || latestGroundView) {
 				recovery := TokenRecoverGroundReference(grid, profile, anchorHistory, anchor, startAnchor,
-					position, radius, variance)
+					position, radius, variance, latestGroundView)
 				if recovery {
-					measured := recovery.position, shift := recovery.shift, recovered := true
+					measured := recovery.position, shift := recovery.shift
+					recovered := recovery.sample = latestGroundView ? "the latest verified view" : "an earlier view"
 					anchor := recovery.sample.anchor, anchorOrigin := recovery.sample.origin, anchorVariance := recovery.sample.variance
 				}
 			}
@@ -98,23 +100,32 @@ TokenGatherCycle(mode := "Token") {
 				patchCount := shift.HasOwnProp("delta") ? anchor.ground.Length : anchor.near.Length
 				canRoll := shift.HasOwnProp("delta") ? shift.matches >= Max(5, Ceil(patchCount*0.40)) && shift.score >= 0.64*shift.matches
 					: shift.background || shift.matches*4 >= patchCount*3
-				if wholeField && canRoll && (position[1]-anchorOrigin[1])**2+(position[2]-anchorOrigin[2])**2 >= 0.90**2 {
+				storeKeyView := wholeField && canRoll
+					&& (position[1]-anchorOrigin[1])**2+(position[2]-anchorOrigin[2])**2 >= 0.90**2
+				storeLatest := mode = "Hunt" && canRoll && shift.HasOwnProp("delta") && movementEnded != savedMovementAt
+				if storeKeyView || storeLatest {
 					replacement := TokenSceneReference(grid, profile, position)
 					if replacement {
-						anchor := replacement, anchorOrigin := position.Clone()
-						anchorVariance := variance + 0.08**2
-						if replacement.HasOwnProp("ground") {
-							TokenStoreGroundReference(anchorHistory,anchor,anchorOrigin,anchorVariance)
-							TokenGatherTrace("Stored field view (" anchorHistory.Length " viewpoints available).", "store-reference", 3000)
+						if storeLatest {
+							savedMovementAt := movementEnded
+							latestGroundView := {anchor:replacement, origin:position.Clone(), variance:variance+0.08**2}
+						}
+						if storeKeyView {
+							anchor := replacement, anchorOrigin := position.Clone()
+							anchorVariance := variance + 0.08**2
+							if replacement.HasOwnProp("ground") {
+								TokenStoreGroundReference(anchorHistory,anchor,anchorOrigin,anchorVariance)
+								TokenGatherTrace("Stored field view (" anchorHistory.Length " viewpoints available).", "store-reference", 3000)
+							}
 						}
 					}
 				}
-				TokenGatherTrace((recovered ? "Position recovered from an earlier view using " : "Position checked against ")
+				TokenGatherTrace((recovered != "" ? "Position recovered from " recovered " using " : "Position checked against ")
 					shift.matches "/" patchCount
 					(shift.HasOwnProp("delta") ? " projected ground patches" : " field-edge patches")
 					(shift.background ? ", with background agreement: " : ": ")
 					Round(position[1],2) " tiles right, " Round(position[2],2) " tiles forward from start.",
-					recovered ? "recovered-reference" : "reference")
+					recovered != "" ? "recovered-reference" : "reference")
 			}
 		}
 		nextReferenceCheck := A_TickCount+(referenceVisible ? (wholeField ? 350 : 700) : 450)
@@ -550,9 +561,9 @@ TokenMove(hwnd, distance, key, secondKey := "") {
 		return 0
 	static frequency := 0, init := DllCall("QueryPerformanceFrequency", "Int64*", &frequency)
 	travelled := 0.0, goal := distance*4, lastSpeed := 0.0, deadline := A_TickCount + 3000
-	Send "{" key " down}" (secondKey != "" ? "{" secondKey " down}" : "")
 	previous := WalkCounter()
 	try {
+		SendInput "{Blind}{" key " down}" (secondKey != "" ? "{" secondKey " down}" : "")
 		while travelled < goal {
 			if !WinActive("ahk_id " hwnd) || A_TickCount >= deadline
 				return 0
@@ -568,8 +579,10 @@ TokenMove(hwnd, distance, key, secondKey := "") {
 			if goal-travelled > speed*0.016
 				Sleep 5
 		}
-	} finally Send "{" key " up}" (secondKey != "" ? "{" secondKey " up}" : "")
-	released := WalkCounter()
+	} finally {
+		released := WalkCounter()
+		SendInput "{Blind}{" key " up}" (secondKey != "" ? "{" secondKey " up}" : "")
+	}
 	tail := (released-previous)/frequency
 	return WinActive("ahk_id " hwnd) && tail >= 0 && tail <= 0.2 ? (travelled+tail*lastSpeed)/4 : 0
 }
@@ -824,6 +837,19 @@ TokenSceneEdges(bitmap) {
 		} finally Gdip_UnlockBits(small, &data)
 	} finally Gdip_DisposeImage(small)
 
+	; Night lighting reduces gradient strength without changing the terrain outlines.
+	groundLight := 0, samples := 0
+	y := Floor(rows*0.54)
+	while y < rows*0.81 {
+		x := Floor(columns*0.10)
+		while x < columns*0.90 {
+			groundLight += NumGet(light,y*columns+x,"UChar")
+			samples++
+			x += 4
+		}
+		y += 4
+	}
+	contrastFloor := Min(32,Max(18,Round((groundLight/Max(1,samples))*0.34)))
 	edges := Buffer(columns*rows, 0)
 	Loop rows-2 {
 		y := A_Index
@@ -832,7 +858,7 @@ TokenSceneEdges(bitmap) {
 			dx := NumGet(light, index+1, "UChar")-NumGet(light, index-1, "UChar")
 			dy := NumGet(light, index+columns, "UChar")-NumGet(light, index-columns, "UChar")
 			ax := Abs(dx), ay := Abs(dy)
-			if ax+ay < 32
+			if ax+ay < contrastFloor
 				continue
 			orientation := ax > ay*2 ? (dx > 0 ? 1 : 5)
 				: (ay > ax*2 ? (dy > 0 ? 3 : 7) : (dy > 0 ? (dx > 0 ? 2 : 4) : (dx > 0 ? 8 : 6)))
@@ -874,9 +900,18 @@ TokenStoreGroundReference(history, anchor, origin, variance) {
 	history.Push({anchor:anchor, origin:origin, variance:variance})
 }
 
-TokenRecoverGroundReference(grid, profile, history, current, startAnchor, position, radius, variance) {
+TokenRecoverGroundReference(grid, profile, history, current, startAnchor, position, radius, variance, latest := 0) {
 	nearby := []
-	for sample in history {
+	samples := history
+	if latest {
+		samples := history.Clone()
+		samples.Push(latest)
+	}
+	seen := Map()
+	for sample in samples {
+		if seen.Has(sample.anchor)
+			continue
+		seen[sample.anchor] := true
 		dx := sample.origin[1]-position[1], dy := sample.origin[2]-position[2]
 		distance := dx*dx+dy*dy
 		if sample.anchor = current || (sample.anchor = startAnchor && distance <= 1.5**2) || distance > 2.6**2
