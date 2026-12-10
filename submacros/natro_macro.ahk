@@ -19917,6 +19917,27 @@ nm_BlackQuest(){
 		MacroIniWrite LastBlackQuest, "settings\nm_config.ini", "Quests", "LastBlackQuest"
 	}
 }
+nm_FindBrownQuestHeader(top, bottom, deadline) {
+	width := Min(311, windowWidth), height := Min(bottom, windowHeight)-top
+	if width < 10 || height < 30
+		return 0
+	panel := Gdip_BitmapFromScreen(windowX "|" windowY+top "|" width "|" height)
+	if !panel
+		return 0
+	try {
+		heading := 0
+		try heading := nm_BrownQuestTitle(panel, deadline)
+		if heading
+			return {title: heading.title, y: top+heading.y}
+		Loop 5 {
+			match := nm_FindAssetInFrame(panel, "brown_bear" A_Index ".png", 50, 0, top)
+			if match[1] = 0
+				return {title: "", y: match[3]}
+		}
+	} finally Gdip_DisposeImage(panel)
+	return 0
+}
+
 nm_BrownQuestProg(){
 	global BrownQuestCheck, BrownQuest, BrownStart, HiveBees, FieldName1
 	global QuestGatherField:="None"
@@ -19934,61 +19955,44 @@ nm_BrownQuestProg(){
 
 	hwnd := GetRobloxHWND()
 	offsetY := GetYOffset(hwnd)
-	;2 scrolls
+	questDeadline := A_TickCount + 25000
+	objectives := []
 	Loop 3 {
-		;search for brown quest
-		; if possible, move quest to top half of screen, to ensure quest tasks not cut off
-		aim := ["questbrown", "quest"]
-		loop aim.Length 
-		{
-			i := A_Index
-			Loop 70
-			{
-				n := A_Index				
-				loop 5 
-				{
-					Qfound:=nm_imgSearch("brown_bear" A_Index ".png",50,aim[i])
-					if (Qfound[1]=0) {
-						if (n > 1)
-							Gdip_DisposeImage(pBMLog)
-						break 3
-					}
-				}
-
-				ActivateRoblox()
-				switch A_Index
-				{
-					case 1:
+		GetRobloxClientPos(hwnd)
+		heading := nm_FindBrownQuestHeader(150, Max(560, windowHeight-100), questDeadline)
+		if !heading {
+			ActivateRoblox()
+			MouseMove windowX+30, windowY+offsetY+200, 5
+			Loop 50 {
+				SendInput "{WheelUp}"
+				Sleep 50
+			}
+			previous := 0
+			try {
+				while A_TickCount < questDeadline {
 					GetRobloxClientPos(hwnd)
-					MouseMove windowX+30, windowY+offsetY+200, 5
-					Loop 50 ; scroll all the way up
-					{
-						MouseMove windowX+30, windowY+offsetY+200, 5
-						sendinput "{WheelUp}"
-						Sleep 50
-					}
-					pBMLog := Gdip_BitmapFromScreen(windowX+30 "|" windowY+offsetY+180 "|30|400")
-
-					default:
-					GetRobloxClientPos(hwnd)
-					MouseMove windowX+30, windowY+offsetY+200, 5
-					sendinput "{WheelDown}"
-					Sleep 500 ; wait for scroll to finish
-					pBMScreen := Gdip_BitmapFromScreen(windowX+30 "|" windowY+offsetY+180 "|30|400")
-					if (Gdip_ImageSearch(pBMScreen, pBMLog, , , , , , 50) = 1) { ; end of quest log
-						Gdip_DisposeImage(pBMLog), Gdip_DisposeImage(pBMScreen)
-						if i = 2
-							break 2
-						else
-							continue 2 ; if not detected in top half, search rest
-					}
-					Gdip_DisposeImage(pBMLog), pBMLog := pBMScreen
+					heading := nm_FindBrownQuestHeader(150, Max(560, windowHeight-100), questDeadline)
+					if heading
+						break
+					strip := Gdip_BitmapFromScreen(windowX+30 "|" windowY+offsetY+180 "|30|400")
+					if !strip
+						break
+					unchanged := previous && Gdip_ImageSearch(strip, previous, , , , , , 50) = 1
+					if previous
+						Gdip_DisposeImage(previous)
+					previous := strip
+					if unchanged
+						break
+					SendInput "{WheelDown}"
+					Sleep 500
 				}
+			} finally {
+				if previous
+					Gdip_DisposeImage(previous)
 			}
 		}
-		Sleep 500
 
-		if(Qfound[1]=0){
+		if heading {
 			;locate exact bottom of quest title bar coordinates
 			;titlebar = 30 pixels high
 			;quest objective bar spacing = 10 pixels
@@ -19996,13 +20000,14 @@ nm_BrownQuestProg(){
 			GetRobloxClientPos(hwnd)
 			MouseMove windowX+350, windowY+offsetY+100
 			xi := windowX
-			yi := windowY+Qfound[3]
+			yi := windowY+heading.y
 			ww := windowX+306
 			wh := windowY+windowHeight
+			gapLimit := heading.title ? Min(wh, yi+40) : wh
 			fileName:="questbargap.png"
 			if DirExist(A_WorkingDir "\nm_image_assets\")
 			{
-				try result := ImageSearch(&FoundX, &FoundY, xi, yi, ww, wh, "*5 " A_WorkingDir "\nm_image_assets\" fileName)
+				try result := ImageSearch(&FoundX, &FoundY, xi, yi, ww, gapLimit, "*5 " A_WorkingDir "\nm_image_assets\" fileName)
 				catch {
 					nm_setStatus("Error", "Image file " filename " was not found in:`n" A_WorkingDir "\nm_image_assets\" fileName)
 					Sleep 5000
@@ -20011,7 +20016,17 @@ nm_BrownQuestProg(){
 			} else {
 				MsgBox "Folder location cannot be found:`n" A_WorkingDir "\nm_image_assets\"
 			}
-			BrownStart:=(result = 1) ? [0, FoundX-windowX, FoundY-windowY] : [1, 0, 0]
+			if !result {
+				BrownQuestComplete := 0
+				if heading.title && yi+40 >= wh {
+					MouseMove windowX+30, windowY+offsetY+200, 5
+					SendInput "{WheelDown}"
+					Sleep 500
+					continue
+				}
+				return
+			}
+			BrownStart := [0, FoundX-windowX, FoundY-windowY]
 			;determine Quest objecives
 			static objectiveList := Map("dandelion","Dand", "sunflower","Sunf", "mushroom","Mush", "blueflower","Bluf", "clover","Clove"
 				, "strawberry","Straw", "spider","Spide", "bamboo","Bamb", "pineapple","Pinap", "stump","Stump"
@@ -20071,6 +20086,10 @@ nm_BrownQuestProg(){
 		}
 	}
 
+	if !objectives.Length {
+		BrownQuestComplete := 0
+		return
+	}
 	;Update Brown quest progress in GUI
 	;also set next steps
 	QuestGatherField:="None"
@@ -20145,7 +20164,8 @@ nm_BrownQuestProg(){
 		BrownQuest .= "-" . ((obj = "unknown") ? "Unknown" : objectiveList[obj])
 		brownProgress .= newline . action . " " . where . ": " . completeness
 	}
-	brownProgress := (BrownQuest := LTrim(BrownQuest, "-")) . brownProgress
+	BrownQuest := heading.title ? heading.title : LTrim(BrownQuest, "-")
+	brownProgress := BrownQuest . brownProgress
 
 	MacroIniWrite brownProgress, "settings\nm_config.ini", "Quests", "BrownQuestProgress"
 	MainGui["BrownQuestProgress"].Text := StrReplace(brownProgress, "|", "`n")

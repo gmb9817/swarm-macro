@@ -14,6 +14,15 @@ nm_PolarQuestTitle(pPanel, questNames, deadline := 0) {
 	return 0
 }
 
+nm_BrownQuestTitle(pPanel, deadline := 0) {
+	static headingPattern := "i)^br[o0]wn\s+bea(?:r(?:\s*[:;.]\s*|\s+)|\x{300C}\s*)([a-z0-9].*)$"
+	for row in nm_ReadQuestHeaders(pPanel, deadline, headingPattern) {
+		if RegExMatch(row.text, headingPattern, &match)
+			return {title: Trim(match[1]), y: row.y}
+	}
+	return 0
+}
+
 nm_ReadQuestHeaders(pPanel, deadline := 0, stopAt := "") {
 	static known := Map()
 	width := Gdip_GetImageWidth(pPanel)
