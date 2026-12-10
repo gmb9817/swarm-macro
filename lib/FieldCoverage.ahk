@@ -1,6 +1,6 @@
 ; Cover the marked rectangle in alternating lanes, with bounded movement legs.
-FieldCoverageStep(position, profile, margin, spacing, &route) {
-	pad := 0.35 + margin + 0.16
+FieldCoverageStep(position, profile, margin, spacing, &route, stride := 1.85) {
+	pad := 0.35 + margin + 0.20
 	bounds := [[profile.left+pad, profile.right-pad], [profile.back+pad, profile.front-pad]]
 	if bounds[1][2]-bounds[1][1] < 0.35 || bounds[2][2]-bounds[2][1] < 0.35
 		return 0
@@ -14,24 +14,30 @@ FieldCoverageStep(position, profile, margin, spacing, &route) {
 	route.lane := Min(lanes+1, Max(1, route.lane))
 	targetCross := low + (high-low)*(route.lane-1)/lanes
 	if Abs(targetCross-position[cross]) > 0.16
-		return [cross, FieldBoundedLeg(targetCross-position[cross])]
+		return [cross, FieldBoundedLeg(targetCross-position[cross], stride)]
 
 	end := bounds[axis][route.direction > 0 ? 2 : 1]
 	if Abs(end-position[axis]) > 0.16
-		return [axis, FieldBoundedLeg(end-position[axis])]
+		return [axis, FieldBoundedLeg(end-position[axis], stride)]
 
 	if route.lane + route.laneDirection < 1 || route.lane + route.laneDirection > lanes+1
 		route.laneDirection *= -1
 	route.lane += route.laneDirection
 	route.direction *= -1
 	targetCross := low + (high-low)*(route.lane-1)/lanes
-	return [cross, FieldBoundedLeg(targetCross-position[cross])]
+	return [cross, FieldBoundedLeg(targetCross-position[cross], stride)]
 }
 
 FieldBoundedLeg(distance, limit := 1.85) => Max(-limit, Min(limit, distance))
 
+FieldDiagonalLeg(dx, dy) {
+	component := Min(Abs(dx), Abs(dy), 1.85/Sqrt(2))
+	return [dx>0 ? component : -component, dy>0 ? component : -component]
+}
+
 ; Persistent flowers are round too. An unclassified disc must rotate before it becomes a target.
-FieldTrackTokens(candidates, position, profile, &tracks, tick, frameNumber) {
+FieldTrackTokens(candidates, position, profile, &tracks, tick, frameNumber, &nearUnverified := false) {
+	nearUnverified := false
 	index := tracks.Length
 	while index {
 		if tick-tracks[index].last > 900
@@ -47,6 +53,7 @@ FieldTrackTokens(candidates, position, profile, &tracks, tick, frameNumber) {
 		x := position[1]+delta[1], y := position[2]+delta[2]
 		if !TokenInsideField(x, y, profile)
 			continue
+		near := delta[1]**2+delta[2]**2 <= 3.25**2
 		best := 0, closest := 0.42**2
 		for track in tracks {
 			distance := (track.x-x)**2+(track.y-y)**2
@@ -55,6 +62,7 @@ FieldTrackTokens(candidates, position, profile, &tracks, tick, frameNumber) {
 		}
 		if !best {
 			tracks.Push({x:x,y:y,last:tick,frame:frameNumber,first:tick,aspect:aspect,height:candidate.height,verifiedUntil:0})
+			nearUnverified := nearUnverified || near
 			continue
 		}
 		best.x := x, best.y := y, best.last := tick, best.frame := frameNumber

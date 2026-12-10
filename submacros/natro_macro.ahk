@@ -16403,6 +16403,20 @@ nm_GoGather(){
 		FieldRotateTimes:=FieldRotateTimes%CurrentFieldNum%
 		FieldDriftCheck:=FieldDriftCheck%CurrentFieldNum%
 	}
+	if (FieldPattern = "Roam" || FieldPattern = "Hunt") && GetRobloxClientPos() {
+		profilePath := "settings\token_pattern.ini"
+		if !NewWalk || FieldSprinklerLoc != "Center" || FieldRotateDirection != "None" || FieldPatternShift
+			|| IniRead(profilePath, FieldName, "Viewport", "") != windowWidth "x" windowHeight
+			|| IniRead(profilePath, FieldName, "Geometry", "") = "" {
+			requestedPattern := FieldPattern
+			fallback := StandardFieldDefault[FieldName]
+			FieldPattern := fallback["pattern"], FieldPatternSize := fallback["size"], FieldPatternReps := fallback["width"]
+			FieldPatternShift := fallback["shiftlock"], FieldSprinklerLoc := fallback["sprinkler"], FieldSprinklerDist := fallback["distance"]
+			FieldRotateDirection := fallback["camera"], FieldRotateTimes := fallback["turns"], FieldDriftCheck := fallback["drift"]
+			FieldPatternInvertFB := fallback["invertFB"], FieldPatternInvertLR := fallback["invertLR"]
+			nm_setStatus("Gather", FieldName " " requestedPattern " → " FieldPattern " (check field calibration and movement settings)")
+		}
+	}
 	nm_updateAction("Gather")
 	;close all menus
 	nm_OpenMenu()

@@ -8,7 +8,7 @@ TokenGatherCycle(mode := "Token") {
 	static position := [0.0, 0.0], variance := 0.0
 	static nextReferenceCheck := 0, referenceVisible := false, nextFocusCheck := 0
 	static recentAttempts := [], blockedSince := 0, returnRequested := false, returnAttempt := 0, retryAt := 0
-	static coverage := 0, tracks := [], sightings := 0
+	static coverage := 0, tracks := [], sightings := 0, nextVerify := 0
 	static profile := 0, profileField := ""
 	wholeField := mode != "Token"
 	if returnRequested {
@@ -105,24 +105,26 @@ TokenGatherCycle(mode := "Token") {
 			action := "return"
 			TokenGatherTrace("Returning to center after reaching the safe movement limit.", "recenter")
 		} else if mode = "Roam" {
-			leg := FieldCoverageStep(position, profile, margin, 1.35, &coverage)
+			leg := FieldCoverageStep(position, profile, margin, 1.35, &coverage, referenceVisible ? 3.15 : 1.85)
 			if !leg
 				break
 			target := [leg], action := "sweep"
 		} else {
 			; The camera is centered on the player. From one side of the
 			; field, a reachable token can be farther than the start radius.
-			scanRadius := radius + Sqrt(position[1]**2+position[2]**2)
+			scanRadius := mode = "Hunt" ? 4 : radius + Sqrt(position[1]**2+position[2]**2)
 			frame := TokenCaptureFrame(hwnd, profile, scanRadius)
-			target := 0, scanCount := 0
+			target := 0, scanCount := 0, verifiedCount := 0, nearUnverified := false
 			if frame {
 				try {
 					candidates := TokenDetectDiscs(frame.bitmap, frame.left, frame.top)
 					scanCount := candidates.Length
 					if mode = "Hunt"
-						candidates := FieldTrackTokens(candidates, position, profile, &tracks, A_TickCount, ++sightings)
-					target := TokenChoose(candidates, position, profile, radius, margin, recentAttempts)
-					if !target && A_TickCount >= nextFocusCheck && A_TickCount+150 < deadline {
+						candidates := FieldTrackTokens(candidates, position, profile, &tracks, A_TickCount, ++sightings, &nearUnverified)
+					verifiedCount := candidates.Length
+					target := TokenChoose(candidates, position, profile, radius, margin, recentAttempts, mode = "Hunt" ? 0.28 : 0.45)
+					if !target && !(nearUnverified && A_TickCount >= nextVerify)
+						&& A_TickCount >= nextFocusCheck && A_TickCount+150 < deadline {
 						nextFocusCheck := A_TickCount+1700
 						focus := TokenDetectFocus(frame.bitmap, frame.left, frame.top)
 						scanCount += focus.Length
@@ -132,12 +134,17 @@ TokenGatherCycle(mode := "Token") {
 			}
 			action := "target"
 			if !target {
-				reason := scanCount ? "detected candidates had no usable route" : "no token outline"
+				reason := verifiedCount ? "candidates had no usable route" : scanCount ? "outline not verified" : "no token outline"
 				TokenGatherTrace("No target: " reason " (" scanCount " detections, "
 					(A_TickCount-scanStart) " ms).", "no-target", 1000)
 				if moved
 					break
 				if mode = "Hunt" {
+					if nearUnverified && A_TickCount >= nextVerify {
+						nextVerify := A_TickCount+650
+						Sleep 75
+						continue
+					}
 					leg := FieldCoverageStep(position, profile, margin, 1.55, &coverage)
 					target := leg ? [leg] : 0
 				} else
@@ -148,6 +155,22 @@ TokenGatherCycle(mode := "Token") {
 				TokenGatherTrace("Sweeping " Round(Abs(target[1][2]),2) " tiles" (wholeField ? " inside the marked field." : " inside the " radius "-tile radius."), "sweep")
 			}
 		}
+		if mode = "Hunt" && action = "target" && target.Length = 2 {
+			xStep := target[1][1] = 1 ? target[1][2] : target[2][2]
+			yStep := target[1][1] = 2 ? target[1][2] : target[2][2]
+			diagonal := FieldDiagonalLeg(xStep, yStep)
+			if !TokenPointSafe(position[1]+diagonal[1], position[2]+diagonal[2], profile, radius, margin)
+				break
+			if !TokenWalkVector(hwnd, diagonal, position, &variance) {
+				movementUncertain := true, blockedSince := A_TickCount, nextReferenceCheck := 0
+				variance := Max(variance, 0.36)
+				TokenGatherNote("Diagonal token movement could not be measured; reacquiring position.")
+				break
+			}
+			moved := true
+			TokenGatherTrace("Following a verified token diagonally; scanning again from the new position.", "target-moved", 750)
+			continue
+		}
 		partial := false
 		for leg, step in target {
 			if A_TickCount >= deadline || !WinActive("ahk_id " hwnd) {
@@ -155,7 +178,7 @@ TokenGatherCycle(mode := "Token") {
 					TokenGatherTrace("Candidate selected but input was deferred: scan deadline or window focus.", "target-deferred", 1000)
 				break 2
 			}
-			axis := step[1], amount := wholeField && action != "return" ? FieldBoundedLeg(step[2]) : step[2], prior := position[axis]
+			axis := step[1], amount := wholeField && action = "target" ? FieldBoundedLeg(step[2]) : step[2], prior := position[axis]
 			partial := partial || Abs(amount-step[2]) > 0.01
 			x := position[1] + (axis = 1 ? amount : 0)
 			y := position[2] + (axis = 2 ? amount : 0)
@@ -298,7 +321,7 @@ TokenSweep(position, profile, radius, margin, &direction) {
 	return 0
 }
 
-TokenChoose(candidates, position, profile, radius, margin := 0, recentAttempts?) {
+TokenChoose(candidates, position, profile, radius, margin := 0, recentAttempts?, minDistance := 0.45) {
 	best := 0, nearest := 999
 	if IsSet(recentAttempts) {
 		while recentAttempts.Length && A_TickCount-recentAttempts[1].tick > 1400
@@ -319,7 +342,7 @@ TokenChoose(candidates, position, profile, radius, margin := 0, recentAttempts?)
 		if Abs(dy) < 0.24
 			dy := 0
 		distance := dx*dx + dy*dy
-		if distance < 0.45**2 || distance >= nearest
+		if distance < minDistance**2 || distance >= nearest
 			continue
 		x := position[1]+dx, y := position[2]+dy
 		if !TokenPointSafe(x, y, profile, radius, margin)
@@ -363,12 +386,25 @@ TokenWalkStep(hwnd, axis, amount, position, &variance) {
 	return true
 }
 
-TokenMove(hwnd, distance, key) {
+TokenWalkVector(hwnd, delta, position, &variance) {
+	global FwdKey, BackKey, LeftKey, RightKey
+	distance := TokenMove(hwnd, Abs(delta[1])*Sqrt(2),
+		delta[1]>0 ? RightKey : LeftKey, delta[2]>0 ? FwdKey : BackKey)
+	if !distance
+		return false
+	component := distance/Sqrt(2)
+	position[1] += delta[1]>0 ? component : -component
+	position[2] += delta[2]>0 ? component : -component
+	variance += (0.10+0.03*distance)**2
+	return true
+}
+
+TokenMove(hwnd, distance, key, secondKey := "") {
 	if !WinActive("ahk_id " hwnd)
 		return 0
 	static frequency := 0, init := DllCall("QueryPerformanceFrequency", "Int64*", &frequency)
 	travelled := 0.0, goal := distance*4, lastSpeed := 0.0, deadline := A_TickCount + 3000
-	Send "{" key " down}"
+	Send "{" key " down}" (secondKey != "" ? "{" secondKey " down}" : "")
 	previous := WalkCounter()
 	try {
 		while travelled < goal {
@@ -386,7 +422,7 @@ TokenMove(hwnd, distance, key) {
 			if goal-travelled > speed*0.016
 				Sleep 5
 		}
-	} finally Send "{" key " up}"
+	} finally Send "{" key " up}" (secondKey != "" ? "{" secondKey " up}" : "")
 	released := WalkCounter()
 	tail := (released-previous)/frequency
 	return WinActive("ahk_id " hwnd) && tail >= 0 && tail <= 0.2 ? (travelled+tail*lastSpeed)/4 : 0
