@@ -137,11 +137,12 @@ TokenGatherCycle(mode := "Token") {
 			frame := TokenCaptureFrame(hwnd, profile, scanRadius)
 			target := 0, scanCount := 0, verifiedCount := 0, nearUnverified := false, decision := 0
 			if frame {
+				capturedAt := A_TickCount
 				try {
 					candidates := TokenDetectDiscs(frame.bitmap, frame.left, frame.top)
 					scanCount := candidates.Length
 					if mode = "Hunt"
-						candidates := FieldTrackTokens(candidates, position, profile, &tracks, A_TickCount, ++sightings,
+						candidates := FieldTrackTokens(candidates, position, profile, &tracks, capturedAt, ++sightings,
 							&nearUnverified, poseTrusted)
 					verifiedCount := candidates.Length
 					target := TokenChoose(candidates, position, profile, radius, margin, recentAttempts, mode = "Hunt" ? 0.28 : 0.45, &decision)
@@ -182,9 +183,9 @@ TokenGatherCycle(mode := "Token") {
 				TokenGatherTrace("Sweeping " Round(Abs(target[1][2]),2) " tiles" (wholeField ? " inside the marked field." : " inside the " radius "-tile radius."), "sweep")
 			}
 		}
-		if action = "target" && decision && decision.target && decision.target.token.HasOwnProp("location3d") {
+		if action = "target" && decision && decision.target && decision.target.spatial {
 			point := decision.target.token.location3d
-			TokenGatherTrace("Token pose (tiles): x=" Round(point.x,2) ", y=" Round(point.y,2) ", z=" Round(point.z,2)
+			TokenGatherTrace("Routing to token pose (tiles): x=" Round(point.x,2) ", y=" Round(point.y,2) ", z=" Round(point.z,2)
 				", baseline=" Round(point.baseline,2) ", ray mismatch=" Round(point.error,2) ".", "token-depth", 1250)
 		}
 		if mode = "Hunt" && action = "target" && target.Length = 2 {
@@ -202,7 +203,8 @@ TokenGatherCycle(mode := "Token") {
 			}
 			moved := true
 			TokenGatherTrace("Following a verified token diagonally; scanning again from the new position.", "target-moved", 750)
-			if profile.camera && Abs(diagonal[1])*Sqrt(2) >= 1.10 {
+			if TokenRememberApproach(decision.target, position, recentAttempts)
+				|| (profile.camera && Abs(diagonal[1])*Sqrt(2) >= 1.10) {
 				nextReferenceCheck := 0
 				break
 			}
@@ -241,9 +243,12 @@ TokenGatherCycle(mode := "Token") {
 				TokenGatherTrace("Following token from current position (started after " inputDelay
 					" ms, estimated " Round(Abs(position[axis]-prior),2) " tiles).", "target-moved", 750)
 		}
-		if action = "target" && !partial
-			recentAttempts.Push({x:position[1], y:position[2], tick:A_TickCount})
-		else if action = "return"
+		if action = "target" && !partial {
+			if TokenRememberApproach(decision.target, position, recentAttempts) && mode = "Hunt" {
+				nextReferenceCheck := 0
+				break
+			}
+		} else if action = "return"
 			break
 		if (mode = "Roam" && Abs(target[1][2]) > 1.85)
 			|| (mode = "Hunt" && profile.camera && (position[1]-travelStart[1])**2+(position[2]-travelStart[2])**2 >= 1.10**2) {
@@ -389,7 +394,13 @@ TokenChoose(candidates, position, profile, radius, margin := 0, recentAttempts?,
 				report.projection++
 			continue
 		}
-		dx := Round(delta[1], 2), dy := Round(delta[2], 2)
+		spatial := token.HasOwnProp("location3d")
+		if spatial {
+			point := token.location3d
+			spatial := (point.x-position[1]-delta[1])**2+(point.y-position[2]-delta[2])**2 <= 0.45**2
+		}
+		dx := Round(spatial ? point.x-position[1] : delta[1], 2)
+		dy := Round(spatial ? point.y-position[2] : delta[2], 2)
 		if Abs(dx) < componentFloor
 			dx := 0
 		if Abs(dy) < componentFloor
@@ -430,7 +441,7 @@ TokenChoose(candidates, position, profile, radius, margin := 0, recentAttempts?,
 		if steps.Length {
 			best := steps, nearest := distance
 			if report
-				report.target := {token:token, x:x, y:y}
+				report.target := {token:token, x:x, y:y, spatial:spatial}
 		}
 	}
 	return best
@@ -457,6 +468,13 @@ TokenRecentlyApproached(x, y, attempts) {
 			return true
 	}
 	return false
+}
+
+TokenRememberApproach(target, position, attempts) {
+	if !target || (target.x-position[1])**2+(target.y-position[2])**2 > 0.30**2
+		return false
+	attempts.Push({x:target.x, y:target.y, tick:A_TickCount})
+	return true
 }
 
 TokenWalkStep(hwnd, axis, amount, position, &variance) {
@@ -637,7 +655,7 @@ TokenMarkGoldDiscs(bitmap, discs, left, top) {
 		return
 	try {
 		for disc in discs {
-			bright := 0, dark := 0
+			bright := 0, dark := 0, dimBright := 0, dimDark := 0
 			for dy in [-0.34,-0.25,-0.15,0,0.15,0.25,0.34] {
 				y := Round(disc.y-top+dy*disc.height)
 				for dx in [-0.34,-0.25,-0.15,0,0.15,0.25,0.34] {
@@ -650,11 +668,15 @@ TokenMarkGoldDiscs(bitmap, discs, left, top) {
 						bright++
 					else if r >= 65 && r <= 185 && g >= 45 && g <= 135 && r-g >= 10 && g-b >= 35
 						dark++
+					if r >= 110 && r < 175 && g >= 0.50*r && g <= 0.91*r && b < 0.31*g
+						dimBright++
+					else if r >= 43 && r < 110 && g >= 0.48*r && g <= 0.86*r && b < 0.65*g
+						dimDark++
 				}
 			}
-			disc.goldFace := bright >= 7 && dark >= 8
+			disc.goldFace := (bright >= 7 && dark >= 8) || (dimBright >= 8 && dimDark >= 9)
 			if disc.HasOwnProp("edgeOn") {
-				disc.goldRim := bright+dark >= 18 && bright >= 5
+				disc.goldRim := (bright+dark >= 18 && bright >= 5) || (dimBright+dimDark >= 20 && dimBright >= 6)
 				disc.goldFace := false
 			}
 		}

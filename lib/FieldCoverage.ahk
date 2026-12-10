@@ -71,7 +71,7 @@ FieldTrackTokens(candidates, position, profile, &tracks, tick, frameNumber, &nea
 		if !best {
 			tracks.Push({x:x,y:y,originX:x,originY:y,color:color,last:tick,frame:frameNumber,first:tick,
 				minAspect:aspect,maxAspect:aspect,height:candidate.height,sightings:1,goldFaces:(goldFace ? 1 : 0),
-				edgeSeen:edgeOn, verifiedUntil:0, depthView:view})
+				edgeSeen:edgeOn, verifiedUntil:0, depthView:view, depth:0, depthTick:0})
 			nearUnverified := nearUnverified || near
 			continue
 		}
@@ -80,6 +80,7 @@ FieldTrackTokens(candidates, position, profile, &tracks, tick, frameNumber, &nea
 		if tick-best.first > 650 || heightRatio > 1.25 {
 			best.first := tick, best.minAspect := aspect, best.maxAspect := aspect
 			best.height := candidate.height, best.sightings := 1, best.verifiedUntil := 0
+			best.depth := 0, best.depthView := view
 			best.goldFaces := goldFace ? 1 : 0
 			best.edgeSeen := edgeOn
 			best.originX := x, best.originY := y
@@ -104,10 +105,12 @@ FieldTrackTokens(candidates, position, profile, &tracks, tick, frameNumber, &nea
 				location := GroundTriangulate(camera,previous,view)
 				; The 3D point should still agree with the disc's apparent foot on the field.
 				if location && (location.x-x)**2+(location.y-y)**2 <= 0.60**2
-					candidate.location3d := location
+					best.depth := location, best.depthTick := tick
 			}
 		}
 		if best.verifiedUntil > tick {
+			if best.depth && tick-best.depthTick <= 420 && (best.depth.x-x)**2+(best.depth.y-y)**2 <= 0.45**2
+				candidate.location3d := best.depth
 			candidate.tracked := true
 			verified.Push(candidate)
 		}
