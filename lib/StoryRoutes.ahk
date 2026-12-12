@@ -48,6 +48,14 @@ StoryRouteScript(route) {
 }
 
 StoryRoutePromptMatches(text, giver) {
+	; Windows OCR can read the lowercase L in both Talk and Polar as uppercase I.
+	text := RegExReplace(text,"(?<=[a-z])[I1](?=[a-z])","l")
 	prompt := Trim(RegExReplace(StrLower(text), "[^a-z0-9]+", " "))
 	return InStr(" " prompt " ", " talk to " StrLower(giver) " ")
+}
+
+RepeatPromptMatches(text,giver) {
+	label := (giver = "Polar" || giver = "Brown" || giver = "Black") ? giver " Bear" : giver " Bee"
+	return StoryRoutePromptMatches(text,label)
+		|| ((giver = "Riley" || giver = "Bucko") && StoryRoutePromptMatches(text,"Gifted " label))
 }

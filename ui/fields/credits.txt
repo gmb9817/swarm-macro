@@ -1,0 +1,18 @@
+Bee Swarm Simulator by Onett. Field images from Bee Swarm Simulator Wiki via the Bee Wiki field catalogue.
+bamboo.webp  https://wikiassets.net/roblox-bss-b41783/images/7d1a5a7bf4fa567f938b884f84b7dd70.webp
+blueflower.webp  https://wikiassets.net/roblox-bss-b41783/images/445f34a4b21e7dd75556817f5e0c5074.webp
+cactus.webp  https://wikiassets.net/roblox-bss-b41783/images/87b3b62344baebe81de39d7f5c2fb681.webp
+clover.webp  https://wikiassets.net/roblox-bss-b41783/images/bd52d00d36796f9719e5baec393785f9.webp
+coconut.webp  https://wikiassets.net/roblox-bss-b41783/images/03b76399a6df59c884bdec258b87d378.webp
+dandelion.webp  https://wikiassets.net/roblox-bss-b41783/images/b2c6c2bd8e7457e9c2c796dbcf74333a.webp
+mountain.webp  https://wikiassets.net/roblox-bss-b41783/images/ad57467cb1372da493ab201297b6971b.webp
+mushroom.webp  https://wikiassets.net/roblox-bss-b41783/images/df83237cd6633656dd0fed77b9e37002.webp
+pepper.webp  https://wikiassets.net/roblox-bss-b41783/images/95cd0f5d8871b7c00ba8570bada298ba.webp
+pine.webp  https://wikiassets.net/roblox-bss-b41783/images/3a7f162f269e883b58b6091d44fdfd60.webp
+pineapple.webp  https://wikiassets.net/roblox-bss-b41783/images/b661525cd24d0e5e54793e90150aa0d2.webp
+pumpkin.webp  https://wikiassets.net/roblox-bss-b41783/images/7ff65dc32d4bee1ecf6093a770d11616.webp
+rose.webp  https://wikiassets.net/roblox-bss-b41783/images/9b85dc362f82e7259a3dc2c9202bbc5b.webp
+spider.webp  https://wikiassets.net/roblox-bss-b41783/images/58b4a77960854ab8419a700efa4c2a22.webp
+strawberry.webp  https://wikiassets.net/roblox-bss-b41783/images/8af3784d11db0d887b877f2a4475329a.webp
+stump.webp  https://wikiassets.net/roblox-bss-b41783/images/b4ef7cca2c800feebe9636e75fe63593.webp
+sunflower.webp  https://wikiassets.net/roblox-bss-b41783/images/6a2c2c697ef6e1e98bc85a0b19addbc3.webp

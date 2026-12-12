@@ -4,7 +4,14 @@ nm_Walk(15, BackKey, LeftKey)   ;move to corner (betwen strawberry & vicious bee
 nm_Walk(18, LeftKey)            ;ensure against vicious bee platform
 nm_Walk(15, FwdKey)             ;move forward past vicious bee platform
 nm_Walk(6, LeftKey)             ;align with SpawnLocation
-nm_Walk(95, FwdKey)             ;walk towards hives
+; Clear the white fence if the landing drifts off the central path.
+Send "{" FwdKey " down}"
+Walk(38)
+Send "{" SC_Space " down}"
+HyperSleep(100)
+Send "{" SC_Space " up}"
+Walk(57)
+Send "{" FwdKey " up}"
 
 switch HiveSlot
     {

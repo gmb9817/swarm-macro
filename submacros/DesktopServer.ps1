@@ -7,23 +7,19 @@ $utf8 = New-Object Text.UTF8Encoding($false)
 $urlFile = Join-Path $settingsPath 'desktop-url.txt'
 $schema = Get-Content (Join-Path $PSScriptRoot 'DesktopSettings.json') -Raw -Encoding UTF8 | ConvertFrom-Json
 $ahk = Join-Path $PSScriptRoot 'AutoHotkey32.exe'
-$edge = Join-Path ([Environment]::GetEnvironmentVariable('ProgramFiles(x86)')) 'Microsoft\Edge\Application\msedge.exe'
 $hash = [BitConverter]::ToString([Security.Cryptography.SHA256]::Create().ComputeHash($utf8.GetBytes($root))).Replace('-','')
 $singleton = New-Object Threading.Mutex($false, "Local\SwarmDesktop-$hash")
 
-function Open-Dashboard([string]$url) {
+function Open-Dashboard {
     if ($NoWindow) { return }
-    if (Test-Path $edge) {
-        $desktopProfile = Join-Path $settingsPath 'desktop-edge'
-        Start-Process -FilePath $edge -ArgumentList ('--user-data-dir="'+$desktopProfile+'" --no-first-run --window-size=920,680 --app='+$url)
-    }
-    else { Start-Process $url }
+    $windowScript = Join-Path $PSScriptRoot 'DesktopWindow.ps1'
+    Start-Process powershell.exe -WindowStyle Hidden -ArgumentList ('-NoProfile -STA -ExecutionPolicy Bypass -File "'+$windowScript+'"')
 }
 
 if (-not $singleton.WaitOne(0)) {
     if (Test-Path $urlFile) {
         $existing = [IO.File]::ReadAllText($urlFile).Trim()
-        if ($existing -match '^http://127\.0\.0\.1:[0-9]+/#key=[0-9a-f]{64}$') { Open-Dashboard $existing }
+        if ($existing -match '^http://127\.0\.0\.1:[0-9]+/#key=[0-9a-f]{64}$') { Open-Dashboard }
     }
     $singleton.Dispose()
     return
@@ -57,10 +53,53 @@ try {
         $engineCommand += " $argument"
     }
     Start-Process -FilePath $ahk -ArgumentList $engineCommand -WorkingDirectory $root -WindowStyle Hidden
-    Open-Dashboard "$baseUrl/#key=$key"
+    $metricsCommand = '"'+(Join-Path $PSScriptRoot 'DesktopMetrics.ahk')+'" '+$PID
+    $sampler = $null
+    $monitor = $null
+    Open-Dashboard
+
+    $appearanceFile = Join-Path $settingsPath 'appearance.txt'
+    $japanese = Get-Content (Join-Path $root 'ui\japanese.json') -Encoding UTF8 -Raw | ConvertFrom-Json
+    $english = Get-Content (Join-Path $root 'ui\english.json') -Encoding UTF8 -Raw | ConvertFrom-Json
+    function Read-Appearance {
+        if (Test-Path -LiteralPath $appearanceFile) {
+            $value = [IO.File]::ReadAllText($appearanceFile).Trim()
+            if ($value -cmatch '^(ko|en|ja) (dark|light)$') { return $value }
+        }
+        return 'ko dark'
+    }
 
     function Read-Engine {
-        try { [IO.File]::ReadAllText((Join-Path $directory 'engine.json')) | ConvertFrom-Json } catch { $null }
+        $file = Join-Path $directory 'engine.json'
+        if (!(Test-Path -LiteralPath $file)) { return $null }
+        for ($attempt = 0; $attempt -lt 3; $attempt++) {
+            try {
+                $share = [IO.FileShare]::ReadWrite -bor [IO.FileShare]::Delete
+                $stream = [IO.File]::Open($file,[IO.FileMode]::Open,[IO.FileAccess]::Read,$share)
+                try {
+                    $reader = [IO.StreamReader]::new($stream, $utf8)
+                    try { $json = $reader.ReadToEnd() } finally { $reader.Dispose() }
+                } finally { $stream.Dispose() }
+                $snapshot = ConvertFrom-Json -InputObject $json
+                if ($snapshot.pid -and $snapshot.phase) { return $snapshot }
+            } catch {
+                if ($attempt -eq 2) { return $null }
+            }
+            Start-Sleep -Milliseconds 20
+        }
+        return $null
+    }
+
+    # The engine briefly owns the INI exclusively while rewriting it on restart.
+    # Wait for the complete contents instead of sharing an in-progress write.
+    function Read-ConfigLines([string]$path) {
+        for ($attempt = 0; ; $attempt++) {
+            try { return ,([IO.File]::ReadAllLines($path)) }
+            catch [IO.IOException] {
+                if ($attempt -ge 6 -or ($_.Exception.HResult -band 65535) -notin 32,33) { throw }
+                Start-Sleep -Milliseconds (15 * ($attempt + 1))
+            }
+        }
     }
 
     function Read-Settings {
@@ -68,18 +107,39 @@ try {
         foreach ($file in @($ini,$manualIni)) {
             if (!(Test-Path $file)) { continue }
             $section = ''
-            foreach ($line in [IO.File]::ReadAllLines($file)) {
+            foreach ($line in (Read-ConfigLines $file)) {
                 if ($line -match '^\[([^\]]+)\]$') { $section = $Matches[1]; continue }
                 if ($line -notmatch '^([^=]+)=(.*)$') { continue }
                 $name = $Matches[1]; $value = $Matches[2]
                 $entry = $schema.PSObject.Properties[$name]
                 if ($entry -and $entry.Value.section -ceq $section -and
                     (($entry.Value.file -eq 'manual') -eq ($file -eq $manualIni))) {
+                    if ($name -match '^MSlot[123]Cycle[1-9]Planter$' -and $value -and $value -ne 'None') {
+                        $id = $value -replace ' ', ''
+                        if ($id -notmatch 'Planter$' -and $id -ne 'PlanterOfPlenty') { $id += 'Planter' }
+                        $value = $entry.Value.options | Where-Object { $_ -eq $id } | Select-Object -First 1
+                    }
                     $result[$name] = if ($entry.Value.type -eq 'secret') { '' } else { $value }
                 }
             }
         }
         $result
+    }
+
+    function Read-FieldDefaults {
+        $defaults = @{}
+        $file = Join-Path $settingsPath 'field_config.ini'
+        if (!(Test-Path -LiteralPath $file)) { return $defaults }
+        $field = ''
+        foreach ($line in (Read-ConfigLines $file)) {
+            if ($line -match '^\[([A-Za-z ]+)\]$') {
+                $field = $Matches[1]
+                $defaults[$field] = @{}
+            } elseif ($field -and $line -match '^(pattern|size|sprinkler|gathertime|percent|camera|convert|width|distance|turns|shiftlock|invertFB|invertLR|drift)=(.*)$') {
+                $defaults[$field][$Matches[1]] = $Matches[2]
+            }
+        }
+        $defaults
     }
 
     function Write-Settings($changes) {
@@ -128,7 +188,7 @@ try {
                 $lines = [Collections.Generic.List[string]]::new()
                 $section = ''
                 $changed = $false
-                foreach ($line in [IO.File]::ReadAllLines($file)) {
+                foreach ($line in (Read-ConfigLines $file)) {
                     if ($line -match '^\[([^\]]+)\]$') { $section = $Matches[1] }
                     if ($line -match '^([^=]+)=(.*)$') {
                         $name = $Matches[1]
@@ -189,31 +249,109 @@ try {
                 Reply $context 403 '{}'; continue
             }
             $route = $request.Url.AbsolutePath
-            if ($request.HttpMethod -eq 'GET' -and $route -cin @('/','/desktop.js')) {
-                $name = if ($route -eq '/') { 'index.html' } else { 'desktop.js' }
-                $type = if ($route -eq '/') { 'text/html; charset=utf-8' } else { 'text/javascript; charset=utf-8' }
+            if ($request.HttpMethod -eq 'GET' -and $route -cin @('/','/desktop.js','/appearance.js','/field-map.js','/dashboard.js','/dashboard.css')) {
+                $name = if ($route -eq '/') { 'index.html' } else { $route.Substring(1) }
+                $type = if ($route -eq '/') { 'text/html; charset=utf-8' } elseif ($route.EndsWith('.css')) { 'text/css; charset=utf-8' } else { 'text/javascript; charset=utf-8' }
                 Reply $context 200 ([IO.File]::ReadAllText((Join-Path $root $name),$utf8)) $type
+                continue
+            }
+            if ($request.HttpMethod -eq 'GET' -and $route -cmatch '^/ui/(fields/[a-z]+\.webp|PretendardVariable\.woff2)$') {
+                $asset = Join-Path $root $route.Substring(1)
+                if (!(Test-Path -LiteralPath $asset -PathType Leaf)) { Reply $context 404 '{}'; continue }
+                $context.Response.ContentType = if ($route.EndsWith('.webp')) { 'image/webp' } else { 'font/woff2' }
+                $context.Response.Close([IO.File]::ReadAllBytes($asset),$false)
+                continue
+            }
+            if ($request.HttpMethod -eq 'GET' -and $route -match '^/planters/([a-z]+)\.png$') {
+                $icon = Join-Path $root ('nm_image_assets\ptimers\planters\'+$Matches[1]+'.png')
+                if (!(Test-Path -LiteralPath $icon)) { Reply $context 404 '{}'; continue }
+                $bytes = [IO.File]::ReadAllBytes($icon)
+                $context.Response.ContentType = 'image/png'
+                $context.Response.Close($bytes,$false)
                 continue
             }
             if ($request.Headers['X-Swarm-Key'] -cne $key) { Reply $context 403 '{}'; continue }
             switch ("$($request.HttpMethod) $route") {
+                'POST /api/appearance' {
+                    $choice = Read-Body $request
+                    if ($choice.language -isnot [string] -or $choice.theme -isnot [string] -or
+                        $choice.language -cnotin @('ko','en','ja') -or $choice.theme -cnotin @('dark','light')) {
+                        throw 'Invalid appearance settings.'
+                    }
+                    $tmp = $appearanceFile+'.tmp'
+                    [IO.File]::WriteAllText($tmp,($choice.language+' '+$choice.theme),$utf8)
+                    if (Test-Path -LiteralPath $appearanceFile) { [IO.File]::Replace($tmp,$appearanceFile,$appearanceFile+".bak") }
+                    else { [IO.File]::Move($tmp,$appearanceFile) }
+                    Reply $context 200 '{"ok":true}'
+                }
+                'POST /api/monitor' {
+                    if (!$monitor -or $monitor.HasExited) {
+                        $monitor = Start-Process -FilePath $ahk -ArgumentList ($metricsCommand+' monitor') -WorkingDirectory $root -PassThru -WindowStyle Hidden
+                    }
+                    Reply $context 200 '{"ok":true}'
+                }
+                'GET /api/metrics' {
+                    $stats = @{}
+                    foreach ($line in (Read-ConfigLines $ini)) {
+                        if ($line -match '^((?:Black|Brown|Bucko|Honey|Polar|Riley)QuestProgress|Planter(?:HarvestTime|Name|Field|Nectar)[123]|Last(?:\w+Dis|Clock|AntPass|RoboPass|Honeystorm|\w+MemoryMatch))=(.*)$') {
+                            $stats[$Matches[1]] = $Matches[2]
+                        }
+                    }
+                    $events = Join-Path $directory 'events.log'
+                    $samples = Join-Path $directory 'hud.csv'
+                    $result = @{stats=$stats; events=@(); samples=@(); failure=0}
+                    $speedFile = Join-Path $directory 'speed.txt'
+                    if ((Test-Path $speedFile) -and (Get-Item $speedFile).LastWriteTime -gt (Get-Date).AddSeconds(-12)) {
+                        $result.speed = [IO.File]::ReadAllText($speedFile)
+                    }
+                    if (Test-Path $events) { $result.events = [string[]]@(Get-Content -LiteralPath $events -Encoding UTF8 -Tail 2000 | ForEach-Object { $_.ToString() }) }
+                    if (Test-Path $samples) { $result.samples = [string[]]@(Get-Content -LiteralPath $samples -Encoding UTF8 -Tail 6000 | ForEach-Object { $_.ToString() }) }
+                    $failure = Join-Path $directory 'failure.jpg'
+                    if (Test-Path $failure) { $result.failure = (Get-Item $failure).LastWriteTimeUtc.ToString('o') }
+                    Reply $context 200 ($result | ConvertTo-Json -Depth 4 -Compress)
+                }
+                'GET /api/failure' {
+                    $failure = Join-Path $directory 'failure.jpg'
+                    if (!(Test-Path $failure)) { Reply $context 404 '{}'; continue }
+                    Reply $context 200 (@{image=[Convert]::ToBase64String([IO.File]::ReadAllBytes($failure))} | ConvertTo-Json -Compress)
+                }
                 'GET /api/settings' {
+                    $mapLimits = @{}
                     $calibration = @()
                     $profile = Join-Path $settingsPath 'token_pattern.ini'
                     if (Test-Path $profile) {
                         $calibration = @([regex]::Matches([IO.File]::ReadAllText($profile),'(?m)^\[([a-zA-Z ]+)\]') | ForEach-Object { $_.Groups[1].Value })
                     }
-                    Reply $context 200 (@{values=(Read-Settings); schema=$schema; calibrated=$calibration} | ConvertTo-Json -Depth 6 -Compress)
+                    if (Test-Path $profile) {
+                        $section = ''
+                        foreach ($line in (Read-ConfigLines $profile)) {
+                            if ($line -match '^\[([a-zA-Z ]+)\]$') { $section=$Matches[1] }
+                            if ($section -and $line -match '^Geometry=(.*)$') {
+                                $numbers=$Matches[1].Split(',')
+                                if ($numbers.Count -eq 10 -and !($numbers | Where-Object { $_ -notmatch '^-?\d+(\.\d+)?$' })) {
+                                    $bounds=@($numbers[6..9] | ForEach-Object { [double]$_ })
+                                    if ($bounds[0] -lt 0 -and $bounds[1] -gt 0 -and $bounds[2] -lt 0 -and $bounds[3] -gt 0) { $mapLimits[$section]=$bounds }
+                                }
+                            }
+                        }
+                    }
+                    $defaults = @{}
+                    $defaultFile = Join-Path $directory 'defaults.json'
+                    if (Test-Path $defaultFile) { $defaults = [IO.File]::ReadAllText($defaultFile) | ConvertFrom-Json }
+                    Reply $context 200 (@{values=(Read-Settings); schema=$schema; appearance=(Read-Appearance); english=$english; japanese=$japanese; mapLimits=$mapLimits; calibrated=$calibration; fieldDefaults=(Read-FieldDefaults); defaults=$defaults} | ConvertTo-Json -Depth 6 -Compress)
                 }
                 'GET /api/state' {
                     $engine = Read-Engine
                     if (!$engine -or !(Get-Process -Id $engine.pid -ErrorAction SilentlyContinue)) { $engine = @{phase='loading'; state='Starting'; seconds=0} }
+                    if ($engine.phase -ne 'loading' -and (!$sampler -or $sampler.HasExited)) {
+                        $sampler = Start-Process -FilePath $ahk -ArgumentList $metricsCommand -WorkingDirectory $root -WindowStyle Hidden -PassThru
+                    }
                     Reply $context 200 ($engine | ConvertTo-Json -Compress)
                 }
                 'POST /api/settings' { Write-Settings (Read-Body $request); Reply $context 200 '{"ok":true}' }
                 'POST /api/action' {
                     $body = Read-Body $request
-                    $actions = @{start=1;pause=2;stop=3}
+                    $actions = @{start=1;pause=2;stop=3;bugrun=4}
                     $action = $actions[[string]$body.action]
                     $engine = Read-Engine
                     if (!$action -or !$engine -or !(Get-Process -Id $engine.pid -ErrorAction SilentlyContinue)) { throw 'The engine is not ready.' }

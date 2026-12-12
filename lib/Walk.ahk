@@ -145,7 +145,17 @@ ReadMovespeedPixels(scan, stride, width, height, hasteCap)
 			break
 		}
 	}
-	return GetBuffedMovespeed(haste, coconut_haste, bear, haste_plus, oil, smoothie, hasteCap)
+	speed := GetBuffedMovespeed(haste, coconut_haste, bear, haste_plus, oil, smoothie, hasteCap)
+	static desktop := EnvGet("SWARM_DESKTOP_DIR"), publishAfter := 0
+	if desktop && A_TickCount >= publishAfter {
+		publishAfter := A_TickCount + 3000
+		try {
+			stream := FileOpen(desktop "\speed.txt","w","UTF-8-RAW")
+			try stream.Write(haste "," Round(speed,2))
+			finally stream.Close()
+		}
+	}
+	return speed
 }
 
 GetBuffedMovespeed(haste, coconut_haste, bear, haste_plus, oil, smoothie, hasteCap)

@@ -47,14 +47,14 @@ GetYOffset(hwnd?, &fail?)
     if !IsSet(hwnd)
         hwnd := GetRobloxHWND()
 
-	if (hwnd = hRoblox)
+	if (hwnd && hwnd = hRoblox)
 	{
 		fail := 0
 		return offset
 	}
 	else if WinExist("ahk_id " hwnd)
 	{
-		try WinActivate "Roblox"
+		try WinActivate "ahk_id " hwnd
 		GetRobloxClientPos(hwnd)
 		Loop 20 ; for red vignette effect
 		{ 
@@ -102,7 +102,8 @@ IsPollenHudPanelPixel(bitmap, x, y)
 {
 	pixel := Gdip_GetPixel(bitmap, x, y)
 	r := (pixel >> 16) & 255, g := (pixel >> 8) & 255, b := pixel & 255
-	return Min(r,g,b) >= 135 && Max(r,g,b)-Min(r,g,b) <= 48
+	; The translucent label takes on the hive color, especially over cyan cells.
+	return Min(r,g,b) >= 135 && (Max(r,g,b)-Min(r,g,b) <= 48 || Min(r,g,b) >= 170)
 }
 
 ; Returns: 1 = successful; 0 = TargetError

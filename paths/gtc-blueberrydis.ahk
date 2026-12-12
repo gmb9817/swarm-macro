@@ -30,10 +30,11 @@ else
 	send "{" RotRight " 1}"
 	HyperSleep(100)
 	nm_Walk(1.6, FwdKey)
-	send "{FwdKey down}{space down}"
+	; Already aligned on the pad. Jump in place without holding a movement key.
+	send "{" SC_Space " down}"
 	HyperSleep(300)
-	send "{space up}"
-	send "{space}"
+	send "{" SC_Space " up}"
+	send "{" SC_Space "}"
 	HyperSleep(1300)
 }
 ;path 230629 noobyguy

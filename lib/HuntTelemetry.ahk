@@ -1,7 +1,11 @@
 class HuntTelemetry {
 	__New(root, field) {
 		this.field := field
-		this.path := root "\settings\hunt_live.tsv"
+		this.directory := root "\settings"
+		this.path := this.directory "\hunt_live.tsv"
+		this.captureLoss := IniRead(this.directory "\nm_config.ini","Status","DebugLogEnabled","0") = "1"
+		this.trustedFrame := 0
+		this.failedFrame := 0
 		this.pid := DllCall("GetCurrentProcessId","UInt")
 		this.started := A_TickCount
 		this.lastPublish := 0
@@ -15,7 +19,50 @@ class HuntTelemetry {
 		this.position := [0,0]
 		this.target := 0
 		this.targetAt := 0
-		OnExit(ObjBindMethod(this,"Finish"))
+		; The walk worker shuts GDI+ down in its own exit handler.
+		OnExit(ObjBindMethod(this,"Finish"), -1)
+	}
+
+	KeepFrame(bitmap, trusted, position) {
+		if trusted {
+			if this.trustedFrame
+				Gdip_DisposeImage(this.trustedFrame)
+			this.trustedFrame := bitmap
+			this.trustedPosition := position.Clone()
+		} else {
+			if this.failedFrame
+				Gdip_DisposeImage(this.failedFrame)
+			this.failedFrame := bitmap
+			this.failedPosition := position.Clone()
+		}
+	}
+
+	SavePositionLoss() {
+		if !this.captureLoss || !this.trustedFrame || !this.failedFrame
+			return
+		this.captureLoss := false
+		width := Gdip_GetImageWidth(this.trustedFrame), height := Gdip_GetImageHeight(this.trustedFrame)
+		if width != Gdip_GetImageWidth(this.failedFrame) || height != Gdip_GetImageHeight(this.failedFrame)
+			return
+		bundle := Gdip_CreateBitmap(width*2,height)
+		if !bundle
+			return
+		graphics := 0
+		try {
+			graphics := Gdip_GraphicsFromImage(bundle)
+			if !graphics
+				return
+			Gdip_DrawImage(graphics,this.trustedFrame,0,0,width,height)
+			Gdip_DrawImage(graphics,this.failedFrame,width,0,width,height)
+			if Gdip_SaveBitmapToFile(bundle,this.directory "\hunt-position-loss.png") != 0
+				return ""
+			return Format("Saved hunt-position-loss.png: verified ({:.2f}, {:.2f}), estimated ({:.2f}, {:.2f}).",
+				this.trustedPosition[1],this.trustedPosition[2],this.failedPosition[1],this.failedPosition[2])
+		} finally {
+			if graphics
+				Gdip_DeleteGraphics(graphics)
+			Gdip_DisposeImage(bundle)
+		}
 	}
 
 	Scan(raw, verified) {
@@ -61,5 +108,10 @@ class HuntTelemetry {
 	Finish(*) {
 		this.phase := "stopped"
 		this.Publish(true)
+		if this.trustedFrame
+			Gdip_DisposeImage(this.trustedFrame)
+		if this.failedFrame
+			Gdip_DisposeImage(this.failedFrame)
+		this.trustedFrame := this.failedFrame := 0
 	}
 }

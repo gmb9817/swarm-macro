@@ -1,6 +1,7 @@
 ; Cover the marked rectangle in alternating lanes, with bounded movement legs.
 FieldCoverageStep(position, profile, margin, spacing, &route, stride := 1.85) {
-	pad := 0.35 + margin + 0.20
+	; Keep lane coordinates stable as the position estimate fluctuates.
+	pad := 0.35 + Max(margin, 0.55) + 0.20
 	bounds := [[profile.left+pad, profile.right-pad], [profile.back+pad, profile.front-pad]]
 	if bounds[1][2]-bounds[1][1] < 0.35 || bounds[2][2]-bounds[2][1] < 0.35
 		return 0

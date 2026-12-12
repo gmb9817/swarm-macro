@@ -1,4 +1,4 @@
-ReadActivityHud(hwnd, offsetY) {
+ReadActivityHud(hwnd, offsetY, dashboard := false) {
 	global windowX, windowY, windowWidth, windowHeight, bitmaps
 	if !hwnd || !WinActive("ahk_id " hwnd) || !GetRobloxClientPos(hwnd)
 		return 0
@@ -14,7 +14,7 @@ ReadActivityHud(hwnd, offsetY) {
 		if !enlarged
 			return 0
 		words := nm_QuestOcrText(enlarged,true)
-		hud := ParseActivityHud(words)
+		hud := dashboard ? ParseDashboardHud(words) : ParseActivityHud(words)
 		if hud.pollen < 0 && IsSet(bitmaps) {
 			pollenLabel := Gdip_CloneBitmapArea(bitmap,300,0,60,42)
 			if pollenLabel && FindPollenHudY(pollenLabel,bitmaps) >= 0
@@ -32,19 +32,31 @@ ReadActivityHud(hwnd, offsetY) {
 	}
 }
 
+ParseDashboardHud(words) {
+	; The narrow HUD crop sometimes omits one of the two labels.
+	hud := ParseActivityHud(words, RegExMatch(words,"i)\bhoney\b"))
+	if hud.honey < 0 && hud.pollen >= 0 && RegExMatch(words, "m)^\s*(\d{1,3}(?:,\d{3})+)\s*$", &amount)
+		hud.honey := Integer(StrReplace(amount[1],","))
+	return hud
+}
+
 ParseActivityHud(text, pollenLabelVerified := false) {
-	pollen := -1, honey := -1
-	number := "([0-9][0-9,. \t]*[0-9]|[0-9])"
-	if (pollenLabelVerified || RegExMatch(text, "i)\bpollen\b")) && RegExMatch(text, number "\s*/\s*" number, &bag) {
+	pollen := -1, honey := -1, capacity := 0
+	; Match complete digit groups only. Never read the tail of a damaged
+	; pollen fraction as honey when OCR places the label on the prior line.
+	number := "(\d{1,3}(?:[,.;][ \t]*\d{3}|[ \t]+\d{3}){1,5}|\d{1,16})"
+	clean := RegExReplace(text, "\s*\(\s*\+[^)\r\n]*\)", " ")
+	if (pollenLabelVerified || RegExMatch(clean, "i)\bpollen\b"))
+		&& RegExMatch(clean, "im)(?:^|\bpollen\s+|[ \t]+(?=\d))" number "\s*/\s*" number "(?=\s*(?:$|pollen\b|honey\b|\())", &bag) {
 		capacity := Integer(RegExReplace(bag[2], "[^0-9]", ""))
-		if capacity > 0
-			pollen := Integer(RegExReplace(bag[1], "[^0-9]", ""))
+		pollen := Integer(RegExReplace(bag[1], "[^0-9]", ""))
+		if pollen > capacity || capacity < 10
+			pollen := -1, capacity := 0
 	}
-	; Windows OCR can produce the total and its label in either order.
-	if RegExMatch(text, "im)^[ \t]*honey[ \t\r\n]+" number "(?![0-9,./])", &currency)
-		|| RegExMatch(text, "im)^[ \t]*" number "[ \t]*(?:\R[ \t]*)?honey\b", &currency)
+	if RegExMatch(clean, "im)^[ \t]*honey[ \t\r\n]+" number "(?=[ \t]*(?:$|pollen\b|\())", &currency)
+		|| RegExMatch(clean, "im)^[ \t]*" number "[ \t]*(?:\R[ \t]*)?honey\b", &currency)
 		honey := Integer(RegExReplace(currency[1], "[^0-9]", ""))
-	return {pollen:pollen, honey:honey}
+	return {pollen:pollen, honey:honey, capacity:capacity}
 }
 
 ObserveActivity(tracker, tick, backpack, hud := 0) {
@@ -77,11 +89,17 @@ BackpackConversionResult(reason, confirmedEmpty) {
 }
 
 ConfirmEmptyBackpack(hwnd, offsetY, first) {
-	if !first || first.pollen != 0
+	; The hive prompt may vanish before the final pollen update arrives.
+	; A single zero, a missing read or a changed capacity cannot certify empty.
+	if !first || first.pollen != 0 || first.capacity <= 0
 		return false
-	Sleep 150
-	second := ReadActivityHud(hwnd,offsetY)
-	return second && second.pollen = 0
+	for delay in [500,1500] {
+		Sleep delay
+		sample := ReadActivityHud(hwnd,offsetY)
+		if !sample || sample.pollen != 0 || sample.capacity != first.capacity
+			return false
+	}
+	return true
 }
 
 IsMakeHoneyPrompt(frame) {

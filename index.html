@@ -60,8 +60,8 @@
 @media(max-width:580px){.run{column-gap:8px}.monitor-trigger{min-height:27px;font-size:11px;padding-inline:5px}}
 .collect-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;align-items:start}
 .collect-nav{display:flex;flex-wrap:wrap;gap:4px 8px;margin:0 0 13px}
-.collect-nav a{display:block;padding:4px 8px;border-radius:4px;color:#434e59;font-size:12px;font-weight:700;text-underline-offset:3px}
-.collect-nav a:hover{background:#e2e8ef}
+.collect-nav button{display:block;padding:4px 8px;border:0;background:transparent;min-height:32px;border-radius:4px;color:#434e59;font-size:12px;font-weight:700}
+.collect-nav button:hover{background:#e2e8ef}
 .collect-stack{display:grid;gap:14px;min-width:0}
 .collect-group{background:var(--white);border:1px solid var(--line);border-radius:6px;min-width:0;scroll-margin-top:185px}
 .collect-head{display:flex;justify-content:space-between;gap:10px;align-items:center;background:#f6f8fa;padding:11px 14px;min-height:46px;border-radius:6px 6px 0 0;border-bottom:1px solid var(--line)}
@@ -112,12 +112,24 @@
 #field-engine-options input[type=checkbox]{width:17px;height:17px;min-height:17px;margin:0}
 @media(max-width:580px){.bar{height:auto;min-height:48px}}
 </style>
+<link rel="stylesheet" href="dashboard.css">
 </head>
 <body>
 <div class="shell">
   <div class="chrome">
     <header class="bar">
-      <div class="bar-title"><span class="brand"><span class="mark" aria-hidden="true"></span>Swarm Macro</span></div>
+      <div class="bar-title"><span class="brand">
+        <svg class="swarm-logo" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" width="30" height="30" aria-hidden="true">
+          <path fill="#ffcc50" d="M46 2Q50 0 54 2L90 23Q94 25 94 30V70Q94 75 90 77L54 98Q50 100 46 98L10 77Q6 75 6 70V30Q6 25 10 23Z"/>
+          <g fill="#101317">
+            <path d="M40 36a10 10 0 0 1 20 0v2H40Z"/>
+            <path d="M46 29Q44 23 38 22M54 29Q56 23 62 22" fill="none" stroke="#101317" stroke-width="4" stroke-linecap="round"/>
+            <path d="M34 55C27 60 16 54 17 44C18 34 28 31 35 39L40 45ZM66 55C73 60 84 54 83 44C82 34 72 31 65 39L60 45Z"/>
+            <path d="M35 59Q34 75 24 69C18 64 25 59 35 59ZM65 59Q66 75 76 69C82 64 75 59 65 59Z"/>
+            <path d="M39 51Q40 41 50 41Q60 41 61 51ZM38 56H62L61 63H39ZM40 68H60Q58 74 53 77L50 83L47 77Q42 74 40 68Z"/>
+          </g>
+        </svg>
+        Swarm Macro</span></div>
       <div class="actions">
         <button id="pause" class="button" type="button" aria-keyshortcuts="F2" disabled><span class="pause" aria-hidden="true"></span><span id="pause-label">일시정지 (F2)</span></button>
         <button id="stop" class="button" type="button" aria-keyshortcuts="F3" disabled><span class="stop" aria-hidden="true"></span>정지 (F3)</button>
@@ -134,12 +146,15 @@
     <nav aria-label="주 메뉴">
       <button type="button" class="nav" data-page="gather" aria-current="page"><span class="nav-icon" aria-hidden="true"></span>채집</button>
       <button type="button" class="nav" data-page="collect"><span class="nav-icon" aria-hidden="true"></span>수집</button>
-      <button type="button" class="nav" data-page="boost" data-desktop hidden>부스트</button>
+      <button type="button" class="nav" data-page="combat" data-desktop hidden>전투</button>
       <button type="button" class="nav" data-page="quest"><span class="nav-icon" aria-hidden="true"></span>퀘스트</button>
       <button type="button" class="nav" data-page="planter"><span class="nav-icon" aria-hidden="true"></span>화분</button>
-      <button type="button" class="nav" data-page="status" data-desktop hidden>상태</button>
+      <button type="button" class="nav" data-page="boost" data-desktop hidden>부스트</button>
+      <button type="button" class="nav" data-page="status" data-desktop hidden>통계</button>
       <button type="button" class="nav" data-page="settings"><span class="nav-icon" aria-hidden="true"></span>기본 설정</button>
     </nav>
+    <span id="save-state" role="status" data-desktop hidden>자동 저장</span>
+    <div id="search-box" data-desktop hidden><input id="search" type="search" aria-label="설정 검색" placeholder="설정 검색"><div id="results" hidden></div></div>
   </div>
   </div>
   <main class="main">
@@ -148,13 +163,14 @@
       <div id="notice" class="notice" role="alert" hidden></div>
       <div class="layout">
         <div class="column">
+          <section id="overview" hidden></section>
           <section id="collect" aria-label="수집 설정" hidden>
             <nav class="collect-nav" aria-label="수집 구역으로 이동">
-              <a href="#collect-group-dispensers">디스펜서</a>
-              <a href="#collect-group-world">시계·패스·월드 보상</a>
-              <a href="#collect-group-memory">메모리 매치</a>
-              <a href="#collect-group-blender">블렌더</a>
-              <a href="#collect-group-beesmas">비스마스</a>
+              <button type="button" data-group="dispensers">디스펜서</button>
+              <button type="button" data-group="world">시계·패스·월드 보상</button>
+              <button type="button" data-group="memory">메모리 매치</button>
+              <button type="button" data-group="blender">블렌더</button>
+              <button type="button" data-group="beesmas">비스마스</button>
             </nav>
             <div class="collect-grid" id="collect-grid"></div>
           </section>
@@ -167,21 +183,44 @@
               <h3 id="editor-title">밭 설정</h3>
               <div class="inputs">
                 <label>밭<select name="field"></select></label>
-                <label>채집 방식<select name="pattern"><option value="snake">지그재그</option><option value="token">토큰 따라가기</option><option value="roam">밭 전체 순회</option><option value="hunt">밭 순회 + 토큰 추적</option><option value="stationary">제자리 채집</option></select></label>
+                <label>채집 방식<select name="pattern"><option value="snake">CornerXSnake</option><option value="token">토큰 따라가기</option><option value="roam">밭 전체 순회</option><option value="hunt">밭 순회 + 토큰 추적</option><option value="stationary">제자리 채집</option></select></label>
                 <label>최대 채집 시간 (분)<input name="minutes" type="number" min="1" max="120" required></label>
-                <label>가방이 이만큼 차면 복귀 (%)<input name="capacity" type="number" min="1" max="100" required></label>
+                <label>복귀 기준 (%)<input name="capacity" type="number" min="1" max="100" required></label>
                 <label class="calibration" id="calibration" hidden><input type="checkbox" name="calibrated">이 밭의 화면 보정 완료</label>
               </div>
+              <section id="field-map" hidden aria-label="채집 미니맵">
+                <div class="plan-board"><canvas id="field-plan" role="img"></canvas>
+                  <button type="button" id="plan-view" hidden>채집 시점 ⇄</button>
+                </div>
+                <div class="map-key">
+                  <strong>채집 미니맵 <small>예상 위치</small><button id="plan-zoom" type="button" aria-pressed="false">확대</button></strong>
+                  <span><i class="start-key"></i>시작점 <b id="plan-start"></b></span>
+                  <span><i class="water-key">1</i>스프링클러 <b id="plan-water"></b></span>
+                  <span><i class="route-key"></i><b id="plan-route"></b></span>
+                  <small id="plan-note"></small>
+                  <div id="plan-cycle" role="group" aria-label="표시할 경로" hidden>
+                    <button type="button" value="all">전체</button><button type="button" value="first">첫 바퀴</button><button type="button" value="last">반복 경로</button>
+                  </div>
+                  <div id="plan-tools">
+                    <button type="button" id="plan-play" aria-label="경로 재생" title="경로 재생">▶</button>
+                    <button type="button" id="plan-back" aria-label="이전 구간">‹</button>
+                    <button type="button" id="plan-counter" title="전체 경로 보기">전체</button>
+                    <button type="button" id="plan-next" aria-label="다음 구간">›</button>
+                  </div>
+                </div>
+              </section>
               <p class="hint" id="token-hint" hidden>이 채집 방식에는 밭 화면 보정과 이동속도 보정이 필요해요.</p>
               <details>
-                <summary>이 밭의 세부 설정</summary>
+                <summary>위치와 이동 설정</summary>
+                <div class="field-layout">
                 <div class="inputs">
                   <label>채집 범위<select name="size"><option value="small">작게</option><option value="medium">보통</option><option value="large">넓게</option></select></label>
                   <label>스프링클러 위치<select name="spot"><option value="center">중앙</option><option value="upperLeft">왼쪽 위</option></select></label>
                 </div>
                 <div id="field-engine-options" class="inputs"></div>
+                </div>
               </details>
-              <div class="buttons"><button class="button primary" type="submit">저장</button><button class="button" id="cancel" type="button">취소</button><button class="button text danger" id="remove" type="button">밭 삭제</button></div>
+              <div class="buttons"><button type="button" class="button text" id="reset-field" data-desktop hidden>기본값 복원</button><button class="button primary" type="submit">저장</button><button class="button" id="cancel" type="button">취소</button><button class="button text danger" id="remove" type="button">밭 빼기</button></div>
             </form>
             </dialog>
           </section>
@@ -189,19 +228,39 @@
             <header class="panel-head"><h2 id="preferences-title"></h2></header>
             <div class="list" id="preference-list"></div>
           </section>
+          <section class="panel" id="appearance" hidden aria-labelledby="appearance-title">
+            <header class="panel-head"><h2 id="appearance-title">앱 환경</h2></header>
+            <div class="inputs">
+              <label>앱 언어<select id="ui-language"><option value="ko" lang="ko">한국어</option><option value="en" lang="en">English</option><option value="ja" lang="ja">日本語</option></select></label>
+              <label>화면 모드<select id="ui-theme"><option value="dark">다크 모드</option><option value="light">화이트 모드</option></select></label>
+            </div>
+          </section>
           <section class="panel" id="settings" hidden aria-labelledby="settings-title">
             <header class="panel-head"><h2 id="settings-title">벌집과 게임 화면</h2></header>
             <form class="settings-form" id="settings-form">
               <div class="inputs">
                 <label>벌집 번호<input type="number" name="hive" min="1" max="6" required></label>
                 <label>기본 이동속도<input type="number" name="speed" min="1" max="100" step="0.1" required></label>
-                <label>게임 화면 언어<select name="language"><option value="english">영어</option><option value="other">그 외 언어</option></select></label>
+                <label>Roblox 게임 언어<select name="language"><option value="english">영어</option><option value="other">그 외 언어</option></select></label>
               </div>
-              <p class="muted">속도 버프가 없을 때의 이동속도를 입력해 주세요. 게임 화면을 인식하려면 Roblox의 경험 언어를 영어로 설정해야 해요.</p>
+              <p class="muted">기본 이동속도는 버프가 없는 상태의 수치를 입력하세요.<br>Roblox 경험 언어를 영어로 설정한 뒤 위에서 확인하세요.</p>
               <label class="pref"><span>이동속도 보정 사용</span><input type="checkbox" name="speedCorrection"></label>
               <button class="button primary" type="submit">설정 저장</button>
             </form>
           </section>
+          <section id="bugrun" class="panel" aria-labelledby="bugrun-title" hidden>
+            <header class="panel-head">
+              <h2 id="bugrun-title">버그런 · 일반 몬스터 순회</h2>
+              <button id="run-bugs" type="button" class="button primary" disabled>버그런 1회 시작</button>
+            </header>
+            <div id="bugrun-list"></div>
+            <div class="bugrun-footer">
+              <button type="button" class="button text" id="all-bugs">전체 선택</button>
+              <span id="bugrun-ready" role="status"></span>
+            </div>
+            <p id="bugrun-help">선택한 몬스터 중 재등장 시간이 지난 곳을 한 바퀴 돌고 정지해요. F1으로 실행하면 채집 사이에도 선택한 몬스터를 사냥해요.</p>
+          </section>
+          <section id="planter-live" hidden></section>
           <section class="panel" id="engine-options" hidden>
             <header class="panel-head"><h2 id="engine-options-title">세부 설정</h2></header>
             <form class="settings-form" id="engine-options-form">
@@ -210,7 +269,7 @@
             </form>
           </section>
           <section class="panel log" id="engine-status" hidden>
-            <h2>실행 기록</h2><ul id="engine-history"></ul>
+            <div id="reports"></div><h2>실행 기록</h2><ul id="engine-history"></ul>
           </section>
         </div>
         <aside class="side" aria-label="실행 정보">
@@ -240,12 +299,27 @@
     <p id="monitor-empty">아직 실행 기록이 없어요.</p>
   </div>
 </section>
+<dialog id="decision" aria-labelledby="decision-title" aria-describedby="decision-note">
+  <form method="dialog">
+    <div class="decision-body">
+      <img id="decision-art" alt="" hidden>
+      <div><h2 id="decision-title"></h2><p id="decision-note"></p></div>
+    </div>
+    <div class="decision-actions">
+      <button type="submit" value="cancel" class="button" autofocus>취소</button>
+      <button type="submit" value="accept" class="button primary" id="decision-accept"></button>
+    </div>
+  </form>
+</dialog>
 <div class="toast" id="toast" role="status" hidden></div><span id="announce" class="sr" role="status"></span>
+<script src="appearance.js"></script>
+<script src="field-map.js"></script>
+<script src="dashboard.js"></script>
 <script src="desktop.js"></script>
 <script>
 "use strict";
 const fields = {pine:"소나무숲", stump:"그루터기밭", dandelion:"민들레밭", rose:"장미밭", pumpkin:"호박밭", spider:"거미밭", pepper:"고추밭", mountain:"산꼭대기", blueberry:"블루베리밭", blueflower:"파란 꽃밭"};
-const patterns = {snake:"지그재그", token:"토큰 따라가기", roam:"밭 전체 순회", hunt:"밭 순회 + 토큰 추적", stationary:"제자리 채집"};
+const patterns = {snake:"CornerXSnake", token:"토큰 따라가기", roam:"밭 전체 순회", hunt:"밭 순회 + 토큰 추적", stationary:"제자리 채집"};
 const trackingPatterns = new Set(["token","roam","hunt"]);
 const sizes = {small:"좁게", medium:"보통", large:"넓게"};
 const spots = {center:"중앙", upperLeft:"왼쪽 위"};
@@ -257,7 +331,7 @@ const pages = {
   settings:["기본 설정","벌집 위치와 화면 인식에 필요한 값을 맞춰요."]
 };
 const preferences = {
-  quest:[["story","정규 퀘스트 우선","꽃가루와 지원하는 몹 목표를 처리해요. 검은곰은 수락과 제출도 지원해요."],["polar","북극곰","퀘스트 제목을 글자로 읽고, 필요하면 이미지로 다시 찾아요."],["brown","갈색곰","퀘스트 제목과 목표를 이미지로 찾아요."],["black","검은곰","벌이 채집할 수 있는 목표를 확인해요."]]
+  quest:[["story","정규 퀘스트 우선","꽃가루와 지원하는 몹 목표를 처리해요. 검은곰은 수락과 제출도 지원해요."],["polar","북극곰","요리 퀘스트에 필요한 꽃가루를 모으고 몬스터를 처치해요."],["brown","갈색곰","밭별 꽃가루 목표를 확인하고 완료 후 제출해요."],["black","검은곰","벌이 채집할 수 있는 목표를 확인해요."]]
 };
 const collectGroups = {
   dispensers:{title:"디스펜서",items:[
@@ -355,11 +429,14 @@ function openPage(name) {
   $("gather").hidden = name !== "gather";
   $("collect").hidden = name !== "collect";
   $("settings").hidden = name !== "settings";
+  $("appearance").hidden = !window.swarm || name !== "settings";
   $("preferences").hidden = !["quest","planter"].includes(name) || Boolean(window.swarm && name === "planter");
   if (name === "settings") fillSettings();
   if (name === "collect" && !$("collect-grid").children.length) renderCollect();
   if (!$("preferences").hidden) renderPreferences();
   window.swarm?.openPage(name);
+  document.querySelector(".main").scrollTop = 0;
+  window.scrollTo(0,0);
 }
 function renderQueue() {
   $("empty").hidden = Boolean(config.queue.length);
@@ -367,24 +444,26 @@ function renderQueue() {
   $("queue").innerHTML = config.queue.map((row,index) => {
     const label = fields[row.field];
     const current = phase !== "ready" && index === active;
-    const classes = [current && "active", index === editing && "focused"].filter(Boolean).join(" ");
-    return `<li class="${classes}"><div><strong class="field-name">${label}</strong><span class="field-meta">${sizes[row.size]} · ${spots[row.spot]}</span></div><div class="queue-detail"><strong>${patterns[row.pattern]}</strong><span class="field-meta">${row.minutes}분 · 가방 ${row.capacity}%</span></div><div class="order"><button class="button text" type="button" data-shift="-1" data-index="${index}" aria-label="${label} 순서 올리기" ${index === 0 || locked ? "disabled" : ""}>↑</button><button class="button text" type="button" data-shift="1" data-index="${index}" aria-label="${label} 순서 내리기" ${index === config.queue.length - 1 || locked ? "disabled" : ""}>↓</button><button class="button text" type="button" data-edit="${index}" aria-label="${label} 설정" aria-pressed="${index === editing}" ${locked ? "disabled" : ""}>설정</button></div></li>`;
+    const classes = [current && "active", index === editing && "focused", config.queue.length === 1 && "single"].filter(Boolean).join(" ");
+    return `<li class="${classes}">${window.swarm ? '<img class="field-art" alt="" src="ui/fields/'+row.field+'.webp"><span class="stop-index">'+String(index+1).padStart(2,"0")+'</span>' : ""}<div class="field-name-wrap"><strong class="field-name">${label}</strong><span class="field-meta">${row.pattern==="stationary"?"":sizes[row.size]+" · "}${spots[row.spot]}${window.swarm ? fieldSummary(row) : ""}</span></div><div class="queue-detail"><strong>${patterns[row.pattern]}</strong><span class="field-meta">${row.minutes}분 · 가방 ${row.capacity}%</span></div><div class="order"><button class="button text" type="button" data-shift="-1" data-index="${index}" aria-label="${label} 순서 올리기" ${index === 0 || locked ? "disabled" : ""}>↑</button><button class="button text" type="button" data-shift="1" data-index="${index}" aria-label="${label} 순서 내리기" ${index === config.queue.length - 1 || locked ? "disabled" : ""}>↓</button><button class="button text" type="button" data-edit="${index}" aria-label="${label} 설정" aria-pressed="${index === editing}" ${locked ? "disabled" : ""}>설정</button></div></li>`;
   }).join("");
   $("add").disabled = locked || Boolean(window.swarm && config.queue.length >= 3);
+}
+function fillFieldEditor(row) {
+  for (const [name,value] of Object.entries(defaults)) editor.elements[name].value = row[name] ?? value;
+  editor.elements.calibrated.checked = Boolean(row.calibrated);
+  $("editor-title").textContent = editing === -1 ? "채집할 밭 추가" : fields[row.field] + " 설정";
+  $("token-hint").hidden = !trackingPatterns.has(row.pattern);
+  $("calibration").hidden = !trackingPatterns.has(row.pattern);
+  window.swarm?.loadFieldOptions(row);
 }
 function showEditor(index, focus = true) {
   if (window.swarm && !window.swarm.editable()) return;
   if (editorDirty) { toast("열려 있는 밭 설정을 먼저 저장하거나 취소해 주세요."); return; }
   editing = index;
-  const row = index === -1 ? defaults : config.queue[index];
-  for (const [name,value] of Object.entries(defaults)) editor.elements[name].value = row[name] ?? value;
-  editor.elements.calibrated.checked = Boolean(row.calibrated);
-  $("editor-title").textContent = index === -1 ? "채집할 밭 추가" : fields[row.field] + " 설정";
+  fillFieldEditor(index === -1 ? (window.swarm?.defaultFieldRow(defaults.field) ?? defaults) : config.queue[index]);
   $("remove").hidden = index === -1;
-  $("token-hint").hidden = !trackingPatterns.has(row.pattern);
-  $("calibration").hidden = !trackingPatterns.has(row.pattern);
-  editor.querySelector("details").open = false;
-  window.swarm?.loadFieldOptions(row);
+  editor.querySelector("details").open = Boolean(window.swarm);
   renderQueue();
   if (!fieldDialog.open) fieldDialog.showModal();
   if (focus) editor.elements.field.focus();
@@ -394,7 +473,8 @@ function closeEditor() {
   editing = null;
   editorDirty = false;
   if (fieldDialog.open) fieldDialog.close();
-  if (trigger && !trigger.disabled) trigger.focus();
+  renderQueue();
+  if (trigger) (trigger.id === "add" ? $("add") : document.querySelector(`[data-edit="${trigger.dataset.edit}"]`))?.focus();
 }
 function fillSettings() {
   for (const [name,value] of Object.entries(config.settings)) {
@@ -414,7 +494,7 @@ function renderPreferences() {
 }
 function collectChoice(name,label,choices) {
   return `<label>${label}<select data-option="${name}">${Object.entries(choices).map(([key,text]) =>
-    `<option value="${key}" ${config.collect.options[name] === key ? "selected" : ""}>${text}</option>`).join("")}</select></label>`;
+    `<option data-source-label="${text}" value="${key}" ${config.collect.options[name] === key ? "selected" : ""}>${text}</option>`).join("")}</select></label>`;
 }
 function collectCheck(name,label) {
   return `<label class="check-line"><input type="checkbox" data-option="${name}" ${config.collect.options[name] ? "checked" : ""}>${label}</label>`;
@@ -428,7 +508,7 @@ function collectDetail(group) {
         ${collectChoice("MondoAction","몬도 칙 동작",{Buff:"버프만 받기",Kill:"처치 후 보상 줍기"})}
         <label data-mondo-buff ${options.MondoAction === "Buff" ? "" : "hidden"}>몬도 버프 대기 (초)<input data-option="MondoSecs" type="number" min="1" max="999" value="${options.MondoSecs}" required></label>
         <div data-mondo-loot ${options.MondoAction === "Kill" ? "" : "hidden"}>${collectChoice("MondoLootDirection","몬도 보상 줍는 방향",{Left:"왼쪽",Right:"오른쪽",Random:"무작위",Ignore:"건너뛰기"})}</div>
-        ${collectChoice("StickerPrinterEgg","프린터에서 사용할 알",{Basic:"기본 알",Silver:"은 알",Gold:"금 알",Diamond:"다이아몬드 알",Mythic:"신화 알"})}
+        ${collectChoice("StickerPrinterEgg","프린터에서 사용할 알",{Basic:"기본 알",Silver:"은 알",Gold:"금 알",Diamond:"다이아몬드 알",Mythic:"신화 알","Gifted Silver":"영재 은 알","Gifted Gold":"영재 금알","Gifted Diamond":"영재 다이아몬드 알","Gifted Mythic":"영재 신화 알",Star:"스타 에그"})}
       </div>
       ${collectCheck("AntPassBuyCheck","무료 패스가 없으면 티켓으로 구매")}
       <p>프린터를 켜면 선택한 알을 사용해요. 알을 보관하려면 프린터를 꺼 주세요.</p></details>`;
@@ -475,7 +555,10 @@ function renderCollect() {
     <div class="collect-stack">${collectGroup("world")}${blenderGroup()}${collectGroup("beesmas")}</div>`;
   updateCollectControls();
   renderMatchIgnore();
+  selectCollection();
 }
+for (const button of document.querySelectorAll(".collect-nav button"))
+  button.addEventListener("click", () => selectCollection(button.dataset.group));
 function renderMatchIgnore() {
   const bit = matchModes[$("match-mode").value][1];
   $("match-ignore-list").innerHTML = matchItems.filter(([, , mask]) => mask & bit).map(([name,label]) =>
@@ -486,6 +569,7 @@ function updateCollectControls() {
     const enabled = items.filter(([name]) => config.collect.enabled[name]).length;
     $("collect-grid").querySelector(`[data-count="${group}"]`).textContent = `${enabled}/${items.length} 사용`;
   }
+  $("collect-group-blender").querySelector(".recipe-grid").hidden = !config.collect.blender.enabled;
   const options = config.collect.options;
   const collectRoot = $("collect-grid");
   collectRoot.querySelector('[data-meta="AntPassCheck"]').textContent = options.AntPassAction === "Challenge"
@@ -493,7 +577,7 @@ function updateCollectControls() {
     : "무료 패스만 수령";
   collectRoot.querySelector('[data-meta="MondoBuffCheck"]').textContent = options.MondoAction === "Kill" ? "처치 후 보상 줍기" : "버프만 받기";
   const printer = collectRoot.querySelector('[data-option="StickerPrinterEgg"]');
-  collectRoot.querySelector('[data-meta="StickerPrinterCheck"]').textContent = printer.selectedOptions[0].textContent + " 1개 사용";
+  collectRoot.querySelector('[data-meta="StickerPrinterCheck"]').textContent = printer.selectedOptions[0].dataset.sourceLabel + " 1개 사용";
   $("collect-grid").querySelector("[data-mondo-buff]").hidden = options.MondoAction !== "Buff";
   $("collect-grid").querySelector("[data-mondo-loot]").hidden = options.MondoAction !== "Kill";
   $("collect-grid").querySelector('[data-option="AntPassBuyCheck"]').disabled = options.AntPassAction !== "Challenge";
@@ -515,7 +599,7 @@ function renderRun() {
   const step = window.swarm?.task() ?? (inCycle < 4 ? "밭으로 이동 중" : inCycle < 19 ? "꽃가루 채집 중" : "벌집으로 복귀 중");
   const field = config.queue[active];
   const next = config.queue[(active + (phase === "ready" ? 0 : 1)) % config.queue.length];
-  $("phase").textContent = {ready:"대기 중",running:"실행 중",paused:"일시정지"}[phase];
+  $("phase").textContent = window.swarm?.starting() ? "시작 중" : {ready:"대기 중",running:"실행 중",paused:"일시정지"}[phase];
   $("phase").dataset.phase = phase;
   $("run-field").hidden = phase === "ready";
   $("run-field").textContent = phase === "ready" ? "시작 대기 중" : fields[field?.field] ?? "";
@@ -550,6 +634,7 @@ function clockText(seconds) {
   return [hours,minutes,remaining].map(value => String(value).padStart(2,"0")).join(":");
 }
 function log(message) {
+  if (history.length >= 100) history.pop();
   history.unshift({time:new Date().toLocaleTimeString("ko-KR",{hour12:false,hour:"2-digit",minute:"2-digit",second:"2-digit"}),message});
   renderLogList("log-list",4);
   renderLogList("monitor-log-list",3);
@@ -575,11 +660,34 @@ document.querySelectorAll("[data-page],[data-open]").forEach(button => button.ad
 $("add").addEventListener("click",() => showEditor(-1));
 $("cancel").addEventListener("click",closeEditor);
 fieldDialog.addEventListener("cancel",event => { event.preventDefault(); closeEditor(); });
-$("remove").addEventListener("click",() => {
-  if (phase !== "ready" || editing === null || editing < 0) return;
-  config.queue.splice(editing,1);
+function askSwarm(title, note, action, field) {
+  const dialog=$("decision"), art=$("decision-art");
+  if(dialog.open) return Promise.resolve(false);
+  dialog.returnValue="";
+  $("decision-title").textContent=title;
+  $("decision-note").textContent=note;
+  $("decision-accept").textContent=action;
+  art.hidden=!field || !window.swarm;
+  if(!art.hidden) art.src="ui/fields/"+field+".webp";
+  dialog.dataset.kind=field?"remove":"restore";
+  return new Promise(resolve=>{
+    dialog.addEventListener("close",()=>resolve(dialog.returnValue==="accept"),{once:true});
+    dialog.showModal();
+  });
+}
+$("remove").addEventListener("click",async()=>{
+  if(phase!=="ready" || editing===null || editing<0) return;
+  const index=editing, row=config.queue[index];
+  if(!await askSwarm(fields[row.field]+"을 뺄까요?",
+    config.queue.length===1?"이 밭을 빼면 채집 순서가 비게 됩니다.":(index+1)+"번째 채집 순서에서 제외합니다.",
+    "밭 빼기",row.field)) return;
+  if(phase!=="ready" || editing!==index || config.queue[index]!==row || (window.swarm && !window.swarm.editable())) return;
+  config.queue.splice(index,1);
   closeEditor();
-  store(); render();
+  const saved=await store();
+  if(saved===false)config.queue.splice(index,0,row);
+  render();
+  if(saved===false)return;
   $("add").focus();
   toast("채집 순서에서 밭을 뺐어요.");
 });
@@ -603,7 +711,13 @@ editor.elements.pattern.addEventListener("change",() => {
   $("calibration").hidden = !token;
   if (token) editor.elements.spot.value = "center";
 });
-editor.elements.field.addEventListener("change",() => { editor.elements.calibrated.checked = false; });
+editor.elements.field.addEventListener("change",() => {
+  if (window.swarm) {
+    fillFieldEditor(window.swarm.defaultFieldRow(editor.elements.field.value));
+    $("editor-title").textContent = fields[editor.elements.field.value]+" · 밭 기본값 적용";
+  }
+  else editor.elements.calibrated.checked = false;
+});
 editor.addEventListener("input",() => { editorDirty = true; });
 document.addEventListener("invalid",event => {
   const input = event.target;
@@ -684,6 +798,7 @@ $("start").addEventListener("click",() => {
     : invalidTracking ? fields[invalidTracking.field] + "의 선택한 채집 방식에 중앙 스프링클러, 이동속도 보정, 밭 보정이 필요해요." : "";
   $("notice").hidden = !message;
   if (message) { $("notice").textContent = message; return; }
+  if (fieldDialog.open) return;
   if (window.swarm) { window.swarm.command(phase === "paused" ? "pause" : "start"); return; }
   const resuming = phase === "paused";
   phase = "running";
@@ -719,7 +834,7 @@ function toggleMonitor(show) {
   else monitor.hidePopover();
   monitorTrigger.setAttribute("aria-expanded",String(show));
 }
-monitorTrigger.addEventListener("click",() => toggleMonitor(!monitor.matches(":popover-open")));
+monitorTrigger.addEventListener("click",() => window.swarm ? window.swarm.monitor() : toggleMonitor(!monitor.matches(":popover-open")));
 $("monitor-close").addEventListener("click",() => {
   toggleMonitor(false);
   monitorTrigger.focus();
@@ -727,6 +842,7 @@ $("monitor-close").addEventListener("click",() => {
 const shortcuts = new Map([["F1",$("start")],["F2",$("pause")],["F3",$("stop")]]);
 window.addEventListener("keydown",event => {
   if (event.defaultPrevented || event.isComposing || event.ctrlKey || event.altKey || event.metaKey || event.shiftKey) return;
+  if ($("decision").open) return;
   if (event.key === "Escape" && monitor.matches(":popover-open")) {
     event.preventDefault();
     const focusInside = monitor.contains(document.activeElement);
@@ -737,6 +853,7 @@ window.addEventListener("keydown",event => {
   const button = shortcuts.get(event.key);
   if (!button) return;
   event.preventDefault();
+  if (fieldDialog.open && event.key === "F1") return;
   if (!event.repeat && !button.disabled) button.click();
 });
 setInterval(() => {

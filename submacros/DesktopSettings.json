@@ -756,16 +756,19 @@
   "label": "터널 베어",
   "type": "bool"
  },
+ "MonsterRespawnTime": {"section":"Collect","label":"몬스터 재등장 시간 감소율 (%)","type":"number","options":[0,40]},
  "StumpSnailCheck": {
   "section": "Collect",
   "label": "그루터기 달팽이",
   "type": "bool"
  },
+ "SnailTime": {"section":"Collect","label":"달팽이 전투 시간","type":"choice","options":["5","10","15","Kill"]},
  "CommandoCheck": {
   "section": "Collect",
   "label": "코만도 칙",
   "type": "bool"
  },
+ "ChickTime": {"section":"Collect","label":"코만도 칙 전투 시간","type":"choice","options":["5","10","15","Kill"]},
  "CocoCrabCheck": {
   "section": "Collect",
   "label": "코코넛 크랩",
@@ -1214,6 +1217,68 @@
   "label": "채집 중 라일리",
   "type": "bool"
  },
+ "BambooFieldCheck": {"section":"Planters","label":"대나무밭","type":"bool"},
+ "BambooBoosterCheck": {"section":"Boost","label":"대나무밭","type":"bool"},
+ "BlueFlowerFieldCheck": {"section":"Planters","label":"파란 꽃밭","type":"bool"},
+ "BlueFlowerBoosterCheck": {"section":"Boost","label":"파란 꽃밭","type":"bool"},
+ "CactusFieldCheck": {"section":"Planters","label":"선인장밭","type":"bool"},
+ "CactusBoosterCheck": {"section":"Boost","label":"선인장밭","type":"bool"},
+ "CloverFieldCheck": {"section":"Planters","label":"클로버밭","type":"bool"},
+ "CloverBoosterCheck": {"section":"Boost","label":"클로버밭","type":"bool"},
+ "CoconutFieldCheck": {"section":"Planters","label":"코코넛밭","type":"bool"},
+ "CoconutBoosterCheck": {"section":"Boost","label":"코코넛밭","type":"bool"},
+ "DandelionFieldCheck": {"section":"Planters","label":"민들레밭","type":"bool"},
+ "DandelionBoosterCheck": {"section":"Boost","label":"민들레밭","type":"bool"},
+ "MountainTopFieldCheck": {"section":"Planters","label":"산꼭대기","type":"bool"},
+ "MushroomFieldCheck": {"section":"Planters","label":"버섯밭","type":"bool"},
+ "MushroomBoosterCheck": {"section":"Boost","label":"버섯밭","type":"bool"},
+ "PepperFieldCheck": {"section":"Planters","label":"고추밭","type":"bool"},
+ "PepperBoosterCheck": {"section":"Boost","label":"고추밭","type":"bool"},
+ "PineTreeFieldCheck": {"section":"Planters","label":"소나무숲","type":"bool"},
+ "PineTreeBoosterCheck": {"section":"Boost","label":"소나무숲","type":"bool"},
+ "PineappleFieldCheck": {"section":"Planters","label":"파인애플밭","type":"bool"},
+ "PineappleBoosterCheck": {"section":"Boost","label":"파인애플밭","type":"bool"},
+ "PumpkinFieldCheck": {"section":"Planters","label":"호박밭","type":"bool"},
+ "PumpkinBoosterCheck": {"section":"Boost","label":"호박밭","type":"bool"},
+ "RoseFieldCheck": {"section":"Planters","label":"장미밭","type":"bool"},
+ "RoseBoosterCheck": {"section":"Boost","label":"장미밭","type":"bool"},
+ "SpiderFieldCheck": {"section":"Planters","label":"거미밭","type":"bool"},
+ "SpiderBoosterCheck": {"section":"Boost","label":"거미밭","type":"bool"},
+ "StrawberryFieldCheck": {"section":"Planters","label":"딸기밭","type":"bool"},
+ "StrawberryBoosterCheck": {"section":"Boost","label":"딸기밭","type":"bool"},
+ "StumpFieldCheck": {"section":"Planters","label":"그루터기밭","type":"bool"},
+ "StumpBoosterCheck": {"section":"Boost","label":"그루터기밭","type":"bool"},
+ "SunflowerFieldCheck": {"section":"Planters","label":"해바라기밭","type":"bool"},
+ "SunflowerBoosterCheck": {"section":"Boost","label":"해바라기밭","type":"bool"},
+ "KingBeetleBabyCheck": {"section":"Collect","label":"킹 비틀 · 베이비 러브 대기","type":"bool"},
+ "TunnelBearBabyCheck": {"section":"Collect","label":"터널 베어 · 베이비 러브 대기","type":"bool"},
+ "KingBeetleAmuletMode": {"section":"Collect","label":"킹 비틀 · 기존 아뮬렛 유지","type":"bool"},
+ "ShellAmuletMode": {"section":"Collect","label":"달팽이 · 기존 아뮬렛 유지","type":"bool"},
+ "StingerDailyBonusCheck": {"section":"Collect","label":"일일 보너스만 받기","type":"bool"},
+ "QuestBoostCheck": {"section":"Quests","label":"퀘스트에 부스트 설정 사용","type":"bool"},
+ "AFBDiceLimitEnable": {"section":"Boost","label":"주사위 횟수 제한","type":"bool"},
+ "AFBGlitterLimitEnable": {"section":"Boost","label":"글리터 횟수 제한","type":"bool"},
+ "AFBHoursLimitEnable": {"section":"Boost","label":"자동 부스트 시간 제한","type":"bool"},
+ "AFBHoursLimit": {"section":"Boost","label":"자동 부스트 제한 (시간)","type":"number","options":[0.01,999]},
+ "ShrineCheck": {"section":"Shrine","label":"바람 신사 자동 기부","type":"bool"},
+ "ShrineItem1": {"section":"Shrine","label":"1번 기부 품목","type":"choice","options":["None","RedExtract","BlueExtract","BlueBerry","Pineapple","StrawBerry","Sunflower","Enzymes","Oil","Glue","TropicalDrink","Gumdrops","MoonCharms","Glitter","StarJelly","PurplePotion","CloudVial","AntPass","SoftWax","HardWax","SwirledWax","CausticWax","FieldDice","SmoothDice","LoadedDice","Turpentine"]},
+ "ShrineAmount1": {"section":"Shrine","label":"1번 기부 수량","type":"number","options":[0,999]},
+ "ShrineIndex1": {"section":"Shrine","label":"1번 남은 횟수","type":"repeat","options":[0,999]},
+ "ShrineItem2": {"section":"Shrine","label":"2번 기부 품목","type":"choice","options":["None","RedExtract","BlueExtract","BlueBerry","Pineapple","StrawBerry","Sunflower","Enzymes","Oil","Glue","TropicalDrink","Gumdrops","MoonCharms","Glitter","StarJelly","PurplePotion","CloudVial","AntPass","SoftWax","HardWax","SwirledWax","CausticWax","FieldDice","SmoothDice","LoadedDice","Turpentine"]},
+ "ShrineAmount2": {"section":"Shrine","label":"2번 기부 수량","type":"number","options":[0,999]},
+ "ShrineIndex2": {"section":"Shrine","label":"2번 남은 횟수","type":"repeat","options":[0,999]},
+ "QuestPreference": {
+  "section": "Quests",
+  "label": "먼저 확인할 퀘스트",
+  "type": "choice",
+  "options": ["Default","Polar","Story","Black","Brown","Bucko","Riley"]
+ },
+ "QuestGatherReturnBy": {
+  "section": "Quests",
+  "label": "퀘스트 채집 후 복귀 방법",
+  "type": "choice",
+  "options": ["Walk","Reset"]
+ },
  "QuestGatherMins": {
   "section": "Quests",
   "label": "퀘스트 채집 시간 (분)",
@@ -1233,6 +1298,7 @@
   "label": "자동 필드 부스트",
   "type": "bool"
  },
+ "AutoFieldBoostRefresh": {"section":"Boost","label":"부스트 갱신 주기 (분)","type":"choice","options":["8","8.5","9","9.5","10","10.5","11","11.5","12","12.5","13","13.5","14","14.5","15"]},
  "AFBDiceEnable": {
   "section": "Boost",
   "label": "주사위 사용",
@@ -1382,6 +1448,21 @@
  "GotoPlanterField": {
   "section": "Planters",
   "label": "화분 밭 이동",
+  "type": "bool"
+ },
+ "MGatherPlanterLoot": {
+  "section": "Planters",
+  "label": "화분 보상 줍기",
+  "type": "bool"
+ },
+ "MConvertFullBagHarvest": {
+  "section": "Planters",
+  "label": "수확 후 가방이 95% 이상이면 벌집에서 변환",
+  "type": "bool"
+ },
+ "ConvertFullBagHarvest": {
+  "section": "Planters",
+  "label": "수확 후 가방이 95% 이상이면 벌집에서 변환",
   "type": "bool"
  },
  "GatherPlanterLoot": {

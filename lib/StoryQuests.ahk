@@ -7,7 +7,7 @@ StoryCatalog() {
 	items := JSON.parse(FileRead(A_ScriptDir "\..\lib\data\story-quests.json", "UTF-8"))
 	catalog := Map()
 	for quest in items {
-		key := nm_NormalizeQuestName(quest[2])
+		key := StoryQuestKey(quest[2])
 		if catalog.Has(key)
 			catalog[key] := 0
 		else
@@ -18,62 +18,138 @@ StoryCatalog() {
 
 StoryQuestKey(title) {
 	title := RegExReplace(title, "\bAII\b", "All")
-	return nm_NormalizeQuestName(RegExReplace(title,
+	name := nm_NormalizeQuestName(RegExReplace(title,
 		"i)^\s*(?:(?:black|mother|panda|science|dapper|spirit)\s+bear|onett)\s*[:–—]\s*"))
+	; The catalog suppresses collisions. Only fold glyphs confused by OCR.
+	return RegExReplace(StrReplace(name,"0","o"),"[1il]","l")
 }
 
-; Only the known progress bars map to an action. Other paint is unreadable.
 StoryRowState(frame, y) {
-	if y < 0 || y+36 >= frame.height || frame.width < 304
+	if y < 0 || y+39 >= frame.height || frame.width < 304
+		|| (NumGet(frame.scan,y*frame.stride+12,"UInt") & 0xffffff) != 0x96c3de
+		|| (NumGet(frame.scan,(y+39)*frame.stride+12,"UInt") & 0xffffff) != 0x96c3de
 		return "unknown"
-	rows := [6,34]
-	full := true, active := false
-	for dy in rows {
-		for x in [22,290,297] {
+	; The completion tint pulses. Require the same fill at both ends of
+	; the bar, away from text, and exclude the active bright green.
+	fill := 0
+	for dy in [2,37] {
+		for x in [17,18,301,302] {
 			color := NumGet(frame.scan,(y+dy)*frame.stride+x*4,"UInt") & 0xffffff
-			switch color {
-				case 0x89e871:
-					continue
-				case 0xf46c55,0x6eff60:
-					active := true, full := false
-				default:
-					full := false
-			}
+			if color = 0xf46c55 || color = 0x6eff60
+				return "active"
+			r := color>>16, g := (color>>8)&255, b := color&255
+			if r < 100 || r > 160 || g < 200 || b < 90 || b > 150 || (fill && color != fill)
+				return "unknown"
+			fill := color
 		}
 	}
-	return full ? "complete" : active ? "active" : "unknown"
+	return "complete"
 }
 
-StoryReadPanel(bitmap, catalog, deadline := 0) {
+StoryPanelText(frame) {
+	; Compare text outlines, which stay put as completed rows change shade.
+	rows := []
+	y := 30
+	while y < frame.height-100 {
+		hash := 0
+		loop 70 {
+			c := NumGet(frame.scan,y*frame.stride+(20+A_Index*4)*4,"UInt")
+			if (c & 0xffffff) = 0x1b2a35
+				hash := ((hash*16777619)^A_Index)&0xffffffff
+		}
+		rows.Push(hash)
+		y += 10
+	}
+	return rows
+}
+
+StoryPanelShift(previous, current) {
+	if previous.Length != current.Length
+		return -1
+	for offset in [10,0] {
+		same := 0, compared := 0
+		loop Max(0,current.Length-offset) {
+			if !previous[A_Index+offset] && !current[A_Index]
+				continue
+			compared++
+			if previous[A_Index+offset] = current[A_Index]
+				same++
+		}
+		if compared >= 6 && same >= compared*0.85
+			return offset*10
+	}
+	return -1
+}
+
+StoryReadPanel(bitmap, catalog, deadline := 0, scan := 0) {
 	headers := nm_ReadQuestHeaders(bitmap,deadline)
 	pages := Map()
-	if !headers.Length
-		return pages
 	frame := GdipSearchFrame(bitmap)
 	try {
-		if !frame.data
+		if !frame.data || frame.width < 304
 			return pages
+		if scan {
+			rows := StoryPanelText(frame)
+			shift := StoryPanelShift(scan.rows,rows)
+			scan.rows := rows
+			scan.still := shift = 0 ? scan.still+1 : 0
+			if shift >= 0 && scan.last {
+				y := scan.last.y-shift
+				if y < 1 && y+40+scan.last.length*50 > 0
+					headers.InsertAt(1,{y:y,text:scan.last.text})
+			}
+			scan.last := 0
+		}
 		for index, header in headers {
 			key := StoryQuestKey(header.text)
 			quest := catalog.Get(key,0)
 			if !quest
 				continue
+			if scan && index = headers.Length
+				scan.last := {y:header.y,text:header.text,length:quest[3].Length}
 			border := headers.Has(index+1) ? headers[index+1].y : frame.height
 			states := [], complete := true
 			for step, objective in quest[3] {
 				y := header.y+40+(step-1)*50
-				state := y+36 < border ? StoryRowState(frame,y) : "unknown"
+				state := y+39 < border ? StoryRowState(frame,y) : "unknown"
 				states.Push(state)
 				complete := complete && state = "complete"
 			}
 			after := header.y+40+states.Length*50
-			; Unknown or hidden rows can direct gathering but cannot authorize a turn-in.
-			complete := complete && (headers.Has(index+1) && Abs(after-border) <= 16
-				|| after+36 < border && StoryRowState(frame,after) = "unknown")
-			pages[key] := {quest:quest, states:states, complete:complete}
+			; A full strip of panel background ends each objective list.
+			ended := after > 0 && after < frame.height
+				&& (NumGet(frame.scan,(after-1)*frame.stride+12,"UInt") & 0xffffff) = 0x96c3de
+				&& (NumGet(frame.scan,after*frame.stride+12,"UInt") & 0xffffff) != 0x96c3de
+				&& (!headers.Has(index+1) || Abs(after+10-border) <= 2)
+			pages[key] := {quest:quest, states:states, ended:ended, complete:complete && ended, header:header.y}
 		}
 		return pages
 	} finally frame.Close()
+}
+
+StoryMergePages(pages, batch, scroll) {
+	for key, page in batch {
+		if !pages.Has(key) {
+			page.scroll := Map(), page.start := scroll
+			pages[key] := page
+		}
+		item := pages[key]
+		for row, state in page.states {
+			if state != "unknown" {
+				item.states[row] := state
+				if !item.scroll.Has(row)
+					item.scroll[row] := scroll
+			}
+		}
+		item.ended := item.ended || page.ended
+		item.complete := item.ended
+		for state in item.states {
+			if state != "complete" {
+				item.complete := false
+				break
+			}
+		}
+	}
 }
 
 StoryField(color, bees, configured) {
@@ -86,7 +162,7 @@ StoryField(color, bees, configured) {
 }
 
 StoryFieldUnlocked(field, bees) {
-	static required := Map("Clover",5,"Bamboo",5,"Spider",5,"Strawberry",5,
+	static required := Map("Clover",0,"Bamboo",5,"Spider",5,"Strawberry",5,
 		"Pineapple",10,"Stump",10,"Cactus",15,"Pumpkin",15,"Rose",15,"Pine Tree",15,
 		"Mountain Top",25,"Coconut",35,"Pepper",35)
 	return required.Has(field) ? bees >= required[field]
@@ -107,6 +183,11 @@ StoryObjectiveAction(objective, bees, configured) {
 		case "mob": return {field:"", combat:objective[2]}
 	}
 	description := StrLower(objective[3])
+	; Goo from bees can advance while gathering. Never spend gumdrops here.
+	if RegExMatch(description,"^collect goo(?: from (red|white|blue) flowers)?$",&match)
+		return {field:StoryField(match[1],bees,configured), combat:"", passive:true}
+	if RegExMatch(description,"^collect goo from (?:the )?(.+)$",&match)
+		return {field:fields.Get(match[1],""), combat:"", passive:true}
 	if RegExMatch(description, "^collect (?:[0-9.,]+ )?(?:(?:red|white|blue) )?pollen from (?:the )?(.+)$", &match) {
 		if match[1] = "ant field"
 			return {field:"", combat:"QuestAnt"}
@@ -126,7 +207,7 @@ StoryObjectiveAction(objective, bees, configured) {
 	return {field:"", combat:""}
 }
 
-StoryPlan(pages, bees, configured, routes?, canCombat?, canVisit?) {
+StoryPlan(pages, bees, configured, routes?, canCombat?, canVisit?, canPassive?) {
 	if !IsSet(routes)
 		routes := Map("black-bear",true)
 	job := 0, combat := 0, blocked := 0, turnIn := 0
@@ -140,9 +221,12 @@ StoryPlan(pages, bees, configured, routes?, canCombat?, canVisit?) {
 			if page.states[row] != "active"
 				continue
 			action := StoryObjectiveAction(objective,bees,configured)
+			passive := action.HasOwnProp("passive") || action.HasOwnProp("ability")
 			task := {key:key, name:info[2], step:row, description:objective[3],
-				field:action.field, mob:action.combat, priority:(info[1] = "black-bear" ? 0 : 1)
-					+ (action.HasOwnProp("ability") ? 2 : 0)}
+				field:action.field, mob:action.combat, passive:passive,
+				priority:(info[1] = "black-bear" ? 0 : 2) + (objective[1] = "color" ? 1 : 0) + (passive ? 4 : 0)}
+			if passive && IsSet(canPassive) && !canPassive(key ":" row)
+				continue
 			if task.field && StoryFieldUnlocked(task.field,bees) {
 				if !job || task.priority < job.priority
 					job := task
@@ -157,7 +241,7 @@ StoryPlan(pages, bees, configured, routes?, canCombat?, canVisit?) {
 	return {job:job, combat:combat, blocked:blocked, turnIn:turnIn}
 }
 
-nm_StoryCapture(deadline := 0) {
+nm_StoryCapture(deadline := 0, scan := 0) {
 	hwnd := GetRobloxHWND()
 	if !hwnd || !WinActive("ahk_id " hwnd) || !GetRobloxClientPos(hwnd) || windowWidth < 310 || windowHeight < 425
 		return Map()
@@ -165,13 +249,13 @@ nm_StoryCapture(deadline := 0) {
 	bitmap := Gdip_BitmapFromScreen(windowX "|" windowY+150 "|310|" height)
 	if !bitmap
 		return Map()
-	try return StoryReadPanel(bitmap,StoryCatalog(),deadline)
+	try return StoryReadPanel(bitmap,StoryCatalog(),deadline,scan)
 	finally Gdip_DisposeImage(bitmap)
 }
 
 nm_StoryQuestVisit() {
 	global StoryQuestCheck, StoryQuestTask, StoryQuestComplete, QuestGatherField, RotateQuest, HiveBees, FieldName1
-	static nextScan := 0, nextVisit := Map(), nextCombat := 0, pending := Map(), failures := Map()
+	static nextScan := 0, nextVisit := Map(), nextCombat := 0, pending := Map(), failures := Map(), passiveRetry := Map()
 	if !StoryQuestCheck
 		return false
 	if !StoryQuestComplete && nowUnix() < nextScan {
@@ -182,6 +266,8 @@ nm_StoryQuestVisit() {
 		return false
 	}
 	nextScan := nowUnix()+45
+	if StoryQuestTask && StoryQuestTask.passive && !StoryQuestComplete
+		passiveRetry[StoryQuestTask.key ":" StoryQuestTask.step] := nowUnix()+600
 	StoryQuestTask := 0, StoryQuestComplete := false
 	if IsSet(RotateQuest) && RotateQuest = "Story"
 		QuestGatherField := "None"
@@ -191,33 +277,17 @@ nm_StoryQuestVisit() {
 	if !nm_StoryScroll(hwnd,0)
 		return false
 	MouseMove windowX+110, windowY+215
-	pages := Map(), deadline := A_TickCount+10000
-	Loop 18 {
+	pages := Map(), deadline := A_TickCount+16000
+	scan := {rows:[],last:0,still:0}
+	Loop 60 {
 		if A_TickCount >= deadline || !WinActive("ahk_id " hwnd)
 			break
-		scroll := A_Index-1
-		for key, page in nm_StoryCapture(deadline) {
-			if !pages.Has(key) {
-				page.scroll := Map()
-				for row, state in page.states {
-					if state != "unknown"
-						page.scroll[row] := scroll
-				}
-				pages[key] := page
-			} else {
-				for row, state in page.states {
-					if state != "unknown" {
-						pages[key].states[row] := state
-						if !pages[key].scroll.Has(row)
-							pages[key].scroll[row] := scroll
-					}
-				}
-				pages[key].complete := pages[key].complete || page.complete
-			}
-		}
-		if A_Index < 18 {
+		StoryMergePages(pages,nm_StoryCapture(deadline,scan),A_Index-1)
+		if scan.still >= 2
+			break
+		if A_Index < 60 {
 			SendInput "{WheelDown}"
-			Sleep 300
+			Sleep 180
 		}
 	}
 	if !WinActive("ahk_id " hwnd)
@@ -225,18 +295,18 @@ nm_StoryQuestVisit() {
 	MouseMove windowX+350, windowY+100
 	routes := nm_StoryAvailableRoutes()
 	plan := StoryPlan(pages,HiveBees,FieldName1,routes,nm_StoryCombatReady,
-		(id) => nowUnix() >= nextVisit.Get(id,0))
+		(id) => nowUnix() >= nextVisit.Get(id,0), (id) => nowUnix() >= passiveRetry.Get(id,0))
 	active := Map()
 	for key, page in pages {
 		giver := page.quest[1]
 		active[giver] := key
 		if pending.Has(giver) && key != pending[giver] {
-			nm_setStatus("Quest", StoryRouteGivers()[giver] " quest confirmed: " page.quest[2])
+			nm_setStatus("Quest", StoryRouteGivers()[giver] " · 새 퀘스트 확인 · " page.quest[2])
 			pending.Delete(giver), failures[giver] := 0
 		}
 	}
 	giver := plan.turnIn ? pages[plan.turnIn].quest[1] : ""
-	if !giver {
+	if !giver && scan.still >= 2 {
 		for id in routes {
 			if !active.Has(id) && nowUnix() >= nextVisit.Get(id,0) {
 				giver := id
@@ -247,13 +317,13 @@ nm_StoryQuestVisit() {
 	if giver {
 		failures[giver] := failures.Get(giver,0)+1
 		nextVisit[giver] := nowUnix()+Min(900,120*failures[giver])
-		nm_setStatus("Traveling", StoryRouteGivers()[giver] " story quest")
+		nm_setStatus("Traveling", StoryRouteGivers()[giver] " · 정규 퀘스트")
 		if nm_StoryFollowRoute(giver, routes[giver])
 			pending[giver] := active.Get(giver,"")
 		nextScan := nowUnix()
 		return false
 	}
-	if plan.combat && nowUnix() >= nextCombat {
+	if plan.combat && (!plan.job || plan.combat.priority <= plan.job.priority) && nowUnix() >= nextCombat {
 		nextCombat := nowUnix()+75
 		nm_setStatus("Quest", plan.combat.name " · " plan.combat.description)
 		nm_StoryCombat(plan.combat)
@@ -263,6 +333,8 @@ nm_StoryQuestVisit() {
 	if plan.job {
 		StoryQuestTask := plan.job
 		StoryQuestTask.scroll := pages[plan.job.key].scroll.Get(plan.job.step,0)
+		StoryQuestTask.start := pages[plan.job.key].start
+		nm_setStatus("Quest", plan.job.name " · " plan.job.field " · 목표 " plan.job.step)
 		QuestGatherField := plan.job.field, RotateQuest := "Story"
 		return true
 	}
@@ -281,7 +353,7 @@ nm_StoryScroll(hwnd, clicks) {
 		if !WinActive("ahk_id " hwnd)
 			return false
 		SendInput "{WheelDown}"
-		Sleep 300
+		Sleep 170
 	}
 	MouseMove windowX+350, windowY+100
 	return true
@@ -309,7 +381,7 @@ nm_StoryAvailableRoutes() {
 }
 
 nm_StoryFollowRoute(id, route) {
-	global HiveConfirmed, SC_E, bitmaps, paths
+	global HiveConfirmed, SC_E, bitmaps, paths, currentWalk
 	nm_Reset()
 	HiveConfirmed := false
 	app := GetRobloxHWND()
@@ -317,14 +389,17 @@ nm_StoryFollowRoute(id, route) {
 		return false
 	nm_setShiftLock(0)
 	if IsObject(route) {
-		nm_createWalk(StoryRouteScript(route))
+		if !nm_createWalk(StoryRouteScript(route))
+			return false
 		seconds := route.duration/1000+12
 	} else {
-		nm_createPath(paths["gtq"]["black"])
+		if !nm_createPath(paths["gtq"]["black"])
+			return false
 		seconds := 120
 	}
 	try {
 		finished := KeyWait("F14", "D T5 L") && KeyWait("F14", "L T" seconds)
+			&& currentWalk.pid && ProcessExist(currentWalk.pid)
 	} finally {
 		nm_endWalk()
 		Send "{w up}{a up}{s up}{d up}{Space up}"
@@ -352,7 +427,7 @@ nm_StoryFollowRoute(id, route) {
 		Gdip_DisposeImage(hud)
 	}
 	if !matched || !WinActive("ahk_id " app) {
-		nm_setStatus("Quest", giver " interaction not verified. Check the recorded route.")
+		nm_setStatus("Quest", giver " - 대화 안내를 확인하지 못했습니다. 이동 경로를 확인하세요.")
 		return false
 	}
 
@@ -389,9 +464,24 @@ nm_StoryQuestProg() {
 	if !walking && !nm_OpenMenu("questlog")
 		return
 	page := nm_StoryCapture(A_TickCount+1200).Get(StoryQuestTask.key,0)
-	if !walking && (!page || page.states[StoryQuestTask.step] = "unknown")
-		&& nm_StoryScroll(GetRobloxHWND(),StoryQuestTask.scroll)
-		page := nm_StoryCapture(A_TickCount+1200).Get(StoryQuestTask.key,0)
+	if !walking && (!page || page.states[StoryQuestTask.step] = "unknown") {
+		hwnd := GetRobloxHWND()
+		if !nm_StoryScroll(hwnd,StoryQuestTask.start)
+			return
+		scan := {rows:[],last:0,still:0}
+		page := nm_StoryCapture(A_TickCount+1200,scan).Get(StoryQuestTask.key,0)
+		; For a long list, follow the original header through verified overlapping views.
+		Loop Max(0,StoryQuestTask.scroll-StoryQuestTask.start) {
+			if !page || !WinActive("ahk_id " hwnd)
+				break
+			MouseMove windowX+110, windowY+215
+			SendInput "{WheelDown}"
+			Sleep 180
+			page := nm_StoryCapture(A_TickCount+1200,scan).Get(StoryQuestTask.key,0)
+		}
+		if WinActive("ahk_id " hwnd)
+			MouseMove windowX+350, windowY+100
+	}
 	if page && (page.complete || page.states[StoryQuestTask.step] = "complete") {
 		StoryQuestTask := 0
 		QuestGatherField := "None"
@@ -409,7 +499,7 @@ nm_StoryCombatReady(flag) {
 		case "QuestLadybugs": last := LastBugrunLadybugs, cooldown := 330, bees := 0
 		case "QuestRhinoBeetles": last := LastBugrunRhinoBeetles, cooldown := 330, bees := 0
 		case "QuestSpider": last := LastBugrunSpider, cooldown := 1830, bees := 5
-		case "QuestMantis": last := LastBugrunMantis, cooldown := 1230, bees := 5
+		case "QuestMantis": last := LastBugrunMantis, cooldown := 1230, bees := 10
 		case "QuestScorpions": last := LastBugrunScorpions, cooldown := 1230, bees := 15
 		case "QuestWerewolf": last := LastBugrunWerewolf, cooldown := 3630, bees := 15
 		case "KingBeetleCheck": last := LastKingBeetle, cooldown := 86400, bees := 5
