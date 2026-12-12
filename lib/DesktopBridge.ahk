@@ -198,6 +198,12 @@ DesktopCommand(action, *) {
 	if dir = ""
 		return 0
 	switch action {
+		case 5:
+			; Recheck readiness in case F1 was pressed during the update handoff.
+			if startPending || MacroState || state = "Begin" || FileExist(dir "\start.pending") || !FileExist(dir "\apply.ready")
+				return 0
+			startPending := true
+			SetTimer (*) => ExitApp(), -100
 		case 1, 4:
 			if startPending || MacroState || state = "Begin"
 				return 0

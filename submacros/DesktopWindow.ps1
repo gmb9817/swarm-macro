@@ -129,7 +129,17 @@ public sealed class SwarmWindow : Form {
     [Windows.Forms.Application]::EnableVisualStyles()
     $window = [SwarmWindow]::new($url, (Join-Path $settings 'desktop-webview'))
     $window.Icon = [Drawing.Icon]::new((Join-Path $PSScriptRoot 'Swarm.ico'), [Windows.Forms.SystemInformation]::IconSize)
-    [Windows.Forms.Application]::Run($window)
+    # Retire only this window when the server exits or changes session.
+    $urlFile = Join-Path $settings 'desktop-url.txt'
+    $watch = New-Object Windows.Forms.Timer
+    $watch.Interval = 1000
+    $watch.Add_Tick({
+        try {
+            if (!(Test-Path -LiteralPath $urlFile) -or [IO.File]::ReadAllText($urlFile).Trim() -cne $url) { $window.Close() }
+        } catch {}
+    })
+    $watch.Start()
+    try { [Windows.Forms.Application]::Run($window) } finally { $watch.Dispose() }
     if ($window.Failed) { throw 'WebView2 initialization failed.' }
 } catch {
     [IO.File]::WriteAllText((Join-Path $settings 'window-error.log'), $_.Exception.Message.Replace($url,'[local]'))

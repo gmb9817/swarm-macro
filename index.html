@@ -235,6 +235,15 @@
               <label>화면 모드<select id="ui-theme"><option value="dark">다크 모드</option><option value="light">화이트 모드</option></select></label>
             </div>
           </section>
+          <section class="panel" id="updates" hidden aria-labelledby="update-title">
+            <div><h2 id="update-title">앱 업데이트</h2><small id="update-version"></small>
+              <p id="update-status" role="status">업데이트 확인 중</p></div>
+            <div class="update-controls">
+              <button class="button" id="update-check" type="button">업데이트 확인</button>
+              <button class="button primary" id="update-install" type="button" hidden>업데이트</button>
+              <button class="button" id="update-badge" type="button" hidden>업데이트</button>
+            </div>
+          </section>
           <section class="panel" id="settings" hidden aria-labelledby="settings-title">
             <header class="panel-head"><h2 id="settings-title">벌집과 게임 화면</h2></header>
             <form class="settings-form" id="settings-form">
@@ -429,6 +438,7 @@ function openPage(name) {
   $("gather").hidden = name !== "gather";
   $("collect").hidden = name !== "collect";
   $("settings").hidden = name !== "settings";
+  $("updates").hidden = !window.swarm || name !== "settings";
   $("appearance").hidden = !window.swarm || name !== "settings";
   $("preferences").hidden = !["quest","planter"].includes(name) || Boolean(window.swarm && name === "planter");
   if (name === "settings") fillSettings();

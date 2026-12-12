@@ -241,7 +241,50 @@ try {
         try { $reader.ReadToEnd() | ConvertFrom-Json } finally { $reader.Dispose() }
     }
 
-    while ($listener.IsListening) {
+    $updateScript = Join-Path $PSScriptRoot 'SwarmUpdate.ps1'
+    $updateFile = Join-Path $directory 'update.json'
+    $updater = $null
+    $checkedAt = 0
+    $env:SWARM_UPDATE_ID = $hash
+    function Start-UpdateCheck {
+        if ($script:updater -and !$script:updater.HasExited) { return }
+        [IO.File]::Delete($updateFile)
+        $script:checkedAt = [DateTimeOffset]::UtcNow.ToUnixTimeSeconds()
+        $script:updater = Start-Process powershell.exe -WindowStyle Hidden -PassThru -WorkingDirectory $root -ArgumentList ('-NoProfile -File "'+$updateScript+'" -Mode Check')
+    }
+
+    function Read-Update {
+        $now = [DateTimeOffset]::UtcNow.ToUnixTimeSeconds()
+        if (!$updater -or ($updater.HasExited -and $now-$checkedAt -ge 3600)) { Start-UpdateCheck }
+        if (!$updater.HasExited) {
+            $data = @{status='checking'}
+        } elseif (Test-Path -LiteralPath $updateFile) {
+            $data = [IO.File]::ReadAllText($updateFile) | ConvertFrom-Json
+        } else { $data = @{status='failed'} }
+        return @{status=$data.status;current=$data.current;latest=$data.latest}
+    }
+
+    function Start-UpdateInstall($expected) {
+        $u = Read-Update
+        $engine = Read-Engine
+        if ($u.status -notin @('available','retry') -or $expected -cne $u.latest -or
+            $u.latest -cnotmatch '^[a-f0-9]{40}$' -or $u.current -cnotmatch '^[a-f0-9]{40}$' -or
+            !$engine -or $engine.phase -ne 'ready' -or (Test-Path (Join-Path $directory 'start.pending'))) {return $false}
+        $engineProcess = Get-Process -Id $engine.pid -ErrorAction Stop
+        if ($engineProcess.Path -ne $ahk) {return $false}
+        $handshake = Join-Path $directory 'apply.ready'
+        [IO.File]::Delete($handshake)
+        $installer = Start-Process powershell.exe -WindowStyle Hidden -PassThru -WorkingDirectory $root -ArgumentList ('-NoProfile -File "'+$updateScript+'" -Mode Apply -Owner '+$PID+' -From '+$u.current+' -Target '+$u.latest)
+        for ($i=0; $i -lt 100 -and !$installer.HasExited -and !(Test-Path $handshake); $i++) { Start-Sleep -Milliseconds 60 }
+        if ($installer.HasExited -or !(Test-Path $handshake) -or [IO.File]::ReadAllText($handshake) -ne $u.latest) {return $false}
+        $helper = Start-Process -FilePath $ahk -ArgumentList ('"'+(Join-Path $PSScriptRoot 'DesktopCommand.ahk')+'" 5 '+[long]$engine.window) -WindowStyle Hidden -PassThru
+        if (!$helper.WaitForExit(3000) -or $helper.ExitCode -ne 0) {return $false}
+        if (!$engineProcess.WaitForExit(6000)) {return $false}
+        [IO.File]::WriteAllText((Join-Path $directory 'apply.go'),$u.latest,$utf8)
+        return $true
+    }
+    $closingForUpdate=$false
+    :serverLoop while ($listener.IsListening -and !$closingForUpdate) {
         $context = $listener.GetContext()
         $request = $context.Request
         try {
@@ -283,6 +326,24 @@ try {
                     if (Test-Path -LiteralPath $appearanceFile) { [IO.File]::Replace($tmp,$appearanceFile,$appearanceFile+".bak") }
                     else { [IO.File]::Move($tmp,$appearanceFile) }
                     Reply $context 200 '{"ok":true}'
+                }
+                'GET /api/update' { Reply $context 200 ((Read-Update) | ConvertTo-Json -Compress) }
+                'POST /api/update' {
+                    $body = Read-Body $request
+                    switch ($body.action) {
+                        'check' { Start-UpdateCheck }
+                        'install' {
+                            if (!(Start-UpdateInstall $body.latest)) {
+                                Start-UpdateCheck
+                                Reply $context 409 '{"error":"Update deferred."}'
+                                continue serverLoop
+                            }
+                            try { Reply $context 200 '{"ok":true}' } finally { $closingForUpdate=$true }
+                        }
+                        default { throw 'Invalid update request.' }
+                    }
+                    if ($closingForUpdate) {break serverLoop}
+                    Reply $context 200 ((Read-Update) | ConvertTo-Json -Compress)
                 }
                 'POST /api/monitor' {
                     if (!$monitor -or $monitor.HasExited) {

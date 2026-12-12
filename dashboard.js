@@ -346,6 +346,7 @@ function setupSearch(schema) {
     const selector={HiveSlot:"#hive-slots button",MoveSpeedNum:"[name=speed]",NewWalk:"[name=speedCorrection]"}[key];
     add(entry.label,name,selector || '[name="'+key+'"]');
   }
+  add("앱 업데이트","settings","#update-check");
   add("앱 언어","settings","#ui-language");
   add("화면 모드","settings","#ui-theme");
   input.oninput=()=>{
@@ -590,4 +591,65 @@ function mountSwarmChrome(){
   $("live-info").insertAdjacentHTML("beforebegin",'<h2 id="session-heading">채집 현황</h2>');
   $("session-heading").prepend(icon("honey"));
   $("add").textContent="＋ 밭 추가";
+}
+
+// Only check in the background. A user click and an idle engine are required for installation.
+function setupUpdates(rpc,canInstall){
+  const check=$("update-check"),apply=$("update-install"),badge=$("update-badge");
+  const message=$("update-status"),version=$("update-version");
+  document.querySelector(".actions").insertBefore(badge,$("restore-page"));
+  const reasons={
+    checking:"업데이트 확인 중",current:"최신 버전입니다",available:"새 버전이 있습니다",
+    retry:"이전 설치 실패 · 다시 시도해 주세요",modified:"로컬 변경 사항이 있어 설치를 보류했습니다",
+    branch:"main 브랜치에서만 업데이트할 수 있습니다",diverged:"저장소와 로컬 변경 이력이 갈라져 설치를 보류했습니다",
+    ahead:"로컬 버전이 저장소보다 앞서 있습니다",wrongRepo:"Swarm Macro 공식 저장소를 확인해 주세요",
+    noCheckout:"Git으로 복제한 설치본에서만 업데이트할 수 있습니다",noGit:"Git 설치가 필요합니다",
+    offline:"저장소에 연결하지 못했습니다. 인터넷과 Git 접근 권한을 확인하세요.",
+    invalid:"설치 파일 검증 실패",changed:"버전이 변경됐습니다. 다시 확인해 주세요.",failed:"업데이트를 확인하지 못했습니다"
+  };
+  let state={},pending=false,installing=false,nextCheck=0,error="";
+  function draw(){
+    const ready=state.status==="available"||state.status==="retry";
+    const short=ref=>ref?.slice(0,8)||"";
+    version.textContent=state.current?"main · "+short(state.current)+(ready?" → "+short(state.latest):""):"";
+    check.disabled=pending || installing || state.status==="checking";
+    apply.hidden=!ready;
+    badge.hidden=!ready||page==="settings";
+    apply.disabled=badge.disabled=pending||installing||!canInstall();
+    const status=installing?"업데이트 설치 중 · 앱이 다시 열립니다":error||
+      (ready&&!canInstall()?"매크로 정지 후 업데이트할 수 있습니다":reasons[state.status]||reasons.checking);
+    if(message.dataset.status!==status)message.textContent=message.dataset.status=status;
+    badge.title=status;
+  }
+  async function refresh(manual=false){
+    if(pending||installing)return;
+    pending=true;error="";draw();
+    try{state=await rpc("update",manual?{action:"check"}:undefined)}
+    catch{state={...state,status:"failed"}}
+    finally{pending=false;nextCheck=Date.now()+(state.status==="checking"?1600:60000);draw()}
+  }
+  async function install(){
+    if(pending||installing||!canInstall()||editorDirty||document.querySelector("dialog[open]"))return;
+    const expected=state.latest;
+    if(!expected || !await askSwarm("업데이트를 설치할까요?",expected.slice(0,8)+" · 개인 설정을 유지하고 앱을 다시 시작합니다.","업데이트"))return;
+    if(pending||state.latest!==expected||!canInstall()||editorDirty)return;
+    installing=true;draw();
+    document.querySelector(".shell").inert=true;
+    try{
+      await rpc("update",{action:"install",latest:expected});
+      window.chrome?.webview?.postMessage("close");
+    }catch{
+      document.querySelector(".shell").inert=false;
+      installing=false;error="설치 보류 · 변경 사항을 확인한 뒤 다시 시도하세요";
+      toast(error);nextCheck=Date.now()+5000;draw();
+    }
+  }
+  check.onclick=()=>refresh(true);
+  apply.onclick=badge.onclick=install;
+  setInterval(()=>{
+    if(installing)return;
+    if(Date.now()>=nextCheck&&!document.querySelector("dialog[open]"))refresh();
+    else if(!pending&&(state.status==="available"||state.status==="retry"))draw();
+  },1000);
+  refresh();
 }

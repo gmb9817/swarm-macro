@@ -616,3 +616,15 @@ html:lang(ja) .desktop .collect-row .collect-meta{max-width:128px}
  html:lang(ja) .desktop #restore-page{font-size:11px;margin-right:0}
  html:lang(ja) .desktop .map-key strong{flex-wrap:wrap}
 }
+
+.desktop #updates{display:flex;align-items:center;gap:12px;justify-content:space-between;flex-wrap:wrap;padding:14px 17px}
+.desktop #updates h2{display:inline-block;margin-right:10px}
+.desktop #updates small{font-variant-numeric:tabular-nums;color:var(--muted)}
+.desktop #update-status{margin:4px 0 0;font-size:13px;color:var(--muted)}
+.desktop .update-controls{display:flex;gap:6px;flex-wrap:wrap}
+body.desktop .actions #update-badge{border-color:#896e30;color:#ffd668;font-size:13px;min-width:0;height:33px}
+html[data-theme=light] body.desktop .actions #update-badge{background:#fff3cd;color:#7b4b00;border-color:#d2b060}
+@media(max-width:725px){
+ body.desktop .actions:has(#update-badge:not([hidden])) #save-state{display:none}
+ body.desktop .actions #update-badge{font-size:11px;padding:3px 6px}
+}

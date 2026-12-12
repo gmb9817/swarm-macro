@@ -489,6 +489,7 @@ if (location.hostname === "127.0.0.1") {
         engineDefaults = info.defaults || {};
         initDashboard(schema,defaultFieldRow,rpc);
         Appearance.init(info,rpc);
+        setupUpdates(rpc,()=>synced && !busy && runtime.phase==="ready" && !drafts.size && $("save-state").dataset.save!=="pending" && $("save-state").dataset.save!=="error");
         $("restore-page").onclick = restorePage;
         openPage(page);
         const form = $("engine-options-form");
