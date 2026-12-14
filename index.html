@@ -163,6 +163,16 @@
       <div id="notice" class="notice" role="alert" hidden></div>
       <div class="layout">
         <div class="column">
+          <details class="panel" id="goals" hidden>
+            <summary>목표 기반 채집 <span id="goal-label"></span></summary>
+            <div class="inputs">
+              <label>채집 목표<select name="GatherGoal"></select></label>
+              <label>목표 보유량<input name="GoalAmount" type="number" min="1" max="999999999999999" step="1" required></label>
+              <label class="goal-auto"><input name="OptimizeGather" type="checkbox">수익 자동 최적화</label>
+            </div>
+            <p id="goal-note" hidden></p>
+            <p id="goal-progress" hidden></p>
+          </details>
           <section id="overview" hidden></section>
           <section id="collect" aria-label="수집 설정" hidden>
             <nav class="collect-nav" aria-label="수집 구역으로 이동">
@@ -327,7 +337,13 @@
 <script src="desktop.js"></script>
 <script>
 "use strict";
-const fields = {pine:"소나무숲", stump:"그루터기밭", dandelion:"민들레밭", rose:"장미밭", pumpkin:"호박밭", spider:"거미밭", pepper:"고추밭", mountain:"산꼭대기", blueberry:"블루베리밭", blueflower:"파란 꽃밭"};
+const fields = {
+  dandelion:"민들레밭", sunflower:"해바라기밭", mushroom:"버섯밭", blueflower:"파란 꽃밭", clover:"클로버밭",
+  spider:"거미밭", bamboo:"대나무밭", strawberry:"딸기밭",
+  pineapple:"파인애플밭", stump:"그루터기밭",
+  cactus:"선인장밭", pumpkin:"호박밭", rose:"장미밭", pine:"소나무숲",
+  mountain:"산꼭대기", coconut:"코코넛밭", pepper:"고추밭"
+};
 const patterns = {snake:"CornerXSnake", token:"토큰 따라가기", roam:"밭 전체 순회", hunt:"밭 순회 + 토큰 추적", stationary:"제자리 채집"};
 const trackingPatterns = new Set(["token","roam","hunt"]);
 const sizes = {small:"좁게", medium:"보통", large:"넓게"};
@@ -801,11 +817,11 @@ $("collect-grid").addEventListener("change",event => {
   updateCollectControls();
 });
 $("start").addEventListener("click",() => {
-  const invalidTracking = config.queue.find(row => trackingPatterns.has(row.pattern) && (!config.settings.speedCorrection || !row.calibrated || row.spot !== "center"));
+  const invalidTracking = config.queue.find(row => trackingPatterns.has(row.pattern) && (!config.settings.speedCorrection || row.spot !== "center"));
   const message = editorDirty ? "채집 설정을 저장하거나 취소한 뒤 시작해 주세요."
     : !config.queue.length ? "먼저 채집할 밭을 하나 이상 추가해 주세요."
     : config.settings.language !== "english" ? "기본 설정에서 게임 화면 언어를 영어로 맞춰 주세요."
-    : invalidTracking ? fields[invalidTracking.field] + "의 선택한 채집 방식에 중앙 스프링클러, 이동속도 보정, 밭 보정이 필요해요." : "";
+    : invalidTracking ? fields[invalidTracking.field] + "의 선택한 채집 방식에 중앙 스프링클러와 이동속도 보정이 필요해요." : "";
   $("notice").hidden = !message;
   if (message) { $("notice").textContent = message; return; }
   if (fieldDialog.open) return;

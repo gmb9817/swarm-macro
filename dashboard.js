@@ -130,11 +130,12 @@ function updateBugrun(runtime, bees, locked) {
     const pair = runtime.bugrunTimers?.[kind];
     const ready = pair && Number.isInteger(rate) && rate>=0 && rate<=40 && runtime.phase==="ready"
       ? Number(pair[0])+Math.floor(pair[1]*(1-rate/100))+1 : runtime.bugrunReady?.[kind];
-    const remaining = ready - now;
+    const retry=Number(pair?.[2])||0;
+    const remaining = Math.max(ready,retry) - now;
     const eligible = Number(bees) >= minimum && remaining <= 0;
     const cooldown = row.querySelector(".bug-cooldown");
     cooldown.textContent = Number(bees)<minimum ? "벌 "+minimum+"마리 필요"
-      : eligible ? "출발 가능" : Number.isFinite(remaining) ? clockText(remaining) : "시간 확인 중";
+      : eligible ? "출발 가능" : Number.isFinite(remaining) ? (retry>now && retry>=ready?"재시도 ":"")+clockText(remaining) : "시간 확인 중";
     cooldown.classList.toggle("available",eligible);
     row.querySelector("[name$=Loot]").closest("label").hidden = !enabled;
     if (enabled) selected++;
@@ -154,6 +155,7 @@ function dashboardPage(name) {
   document.body.dataset.page = name;
   $("restore-page").hidden = name==="gather" || name==="status";
   $("overview").hidden = name !== "gather";
+  $("goals").hidden = name !== "gather";
   $("planter-live").hidden = name !== "planter";
   document.querySelector(".side").hidden = name !== "gather";
   $("engine-options-title").textContent = pages[name][0];
@@ -242,6 +244,7 @@ function updateDependencies() {
 
 function layoutFieldEditor() {
   const e = editor.elements;
+  $("calibration").hidden=!trackingPatterns.has(e.pattern.value) || !e.calibrated.checked;
   const stationary = e.pattern.value === "stationary";
   const tracking = trackingPatterns.has(e.pattern.value);
   const root = $("field-engine-options");
@@ -253,7 +256,7 @@ function layoutFieldEditor() {
   for (const name of ["FieldSprinklerDist","FieldRotateDirection","FieldRotateTimes","FieldReturnType","FieldPatternReps","FieldPatternShift","FieldPatternInvertFB","FieldPatternInvertLR","FieldDriftCheck"])
     if(!root.dataset.arranged)root.append(option(name).closest("label"));
   root.dataset.arranged="1";
-  $("token-hint").textContent = e.calibrated.checked ? "현재 창 크기와 카메라 위치를 보정할 때와 같게 맞춰 주세요." : "이 창 크기에 맞는 보정값이 없어요. 밭 중앙에서 TOKEN-CALIBRATE.bat을 열고 F8로 다섯 지점을 지정하세요.";
+  $("token-hint").textContent = e.calibrated.checked ? "현재 창 크기와 카메라 위치를 보정할 때와 같게 맞춰 주세요." : "밭에 도착하면 꽃칸 간격과 이동 범위를 자동으로 측정합니다. 인식 중에는 제자리에서 채집합니다.";
   if (e.pattern.value==="token" && e.calibrated.checked)
     $("token-hint").textContent="위치 오차만큼 이동 범위가 줄어듭니다. 보정할 때와 같은 창 크기와 시점을 사용하세요.";
   renderFieldMap(option);
@@ -346,6 +349,8 @@ function setupSearch(schema) {
     const selector={HiveSlot:"#hive-slots button",MoveSpeedNum:"[name=speed]",NewWalk:"[name=speedCorrection]"}[key];
     add(entry.label,name,selector || '[name="'+key+'"]');
   }
+  add("목표 기반 채집","gather","#goals summary");
+  add("수익 자동 최적화","gather","#goals summary");
   add("앱 업데이트","settings","#update-check");
   add("앱 언어","settings","#ui-language");
   add("화면 모드","settings","#ui-theme");
@@ -401,6 +406,7 @@ function eventText(value) {
 function dashboardStatus(runtime) {
   if (runtime.hunt) {
     const {phase, pursuit, recoveries} = runtime.hunt;
+    if (phase==="roaming") return eventText(runtime.field)+" · 밭 순회 중 · 위치 복구 "+recoveries+"회";
     const label = {home:"시작점 복귀 중", outside:"반경 안의 토큰 대기", scanning:"토큰 탐색 중", pursuing:"토큰으로 이동 중", visual:"위치 확인", estimated:"이동 거리로 추정", waiting:"위치 재확인 중", returning:"제자리 채집 전환 중"}[phase];
     if (label) return eventText(runtime.field)+" · "+label+" · 토큰 추적 시도 "+pursuit+"회 · 위치 복구 "+recoveries+"회";
   }
@@ -445,6 +451,23 @@ function metricList(element,entries) {
     element.append(block);
   }
 }
+function summarizeReturns(events) {
+  let trips=0, success=0, pending=false, resets=0, travel=0, since;
+  for(const line of events) {
+    const [h,m,s]=line.slice(0,8).split(":").map(Number);
+    const time=h*3600+m*60+s;
+    if(since!==undefined) {travel+=(time-since+86400)%86400;since=undefined;}
+    if(line.includes("Traveling:")) since=time;
+    // Alignment and portal recovery are legs of the same return.
+    if(/Traveling: Hive\s*$/.test(line) && !pending) {trips++;pending=true;}
+    if(line.includes("Resetting:")) {resets++;pending=false;}
+    if(pending && (line.includes("End: Macro") || line.includes("Gathering:"))) pending=false;
+    if(pending && line.includes("Converting: Backpack Emptied")) {success++;pending=false;}
+  }
+  const hasRun=events.some(line=>line.includes("Begin: Macro"));
+  const returns=trips-Number(pending);
+  return {returns,success,resets,travel,hasRun};
+}
 function renderMetrics() {
   if(!$("live-info")) return;
   const now=Date.now()/1000;
@@ -452,7 +475,7 @@ function renderMetrics() {
   $("viewport").textContent=live.viewport || "연결 대기";
   const speed=report.speed?.split(",");
   $("correction").textContent=!config.settings.speedCorrection ? "꺼짐" : speed?.length===2 && live.phase==="running" ? "가속 ×"+speed[0]+" · "+speed[1] : "사용 · 이동 시 측정";
-  const runs=report.samples.map(line=>line.split(",").map(Number)).filter(row=>row.length===5 && row.every(Number.isFinite) && row[4]>=10 && row[3]>=0 && row[3]<=row[4]);
+  const runs=[...new Set(report.samples)].map(line=>line.split(",").map(Number)).filter(row=>row.length===5 && row.every(Number.isFinite) && row[4]>=10 && row[3]>=0 && row[3]<=row[4]);
   const samplePid=live.phase==="ready" ? runs.at(-1)?.[1] : live.pid;
   const samples=runs.filter(row=>row[1]===samplePid);
   const first=samples[0], last=samples.at(-1);
@@ -465,20 +488,9 @@ function renderMetrics() {
   metricList($("metrics"),[["보유 꿀",fresh?fmt(last[2]):"—"],["꿀 순증가",fmt(gain)],["예상 꿀 / 시간",duration>=60?fmt(gain*3600/duration):"—"],["꽃가루 · 가방",fresh?fmt(last[3])+" / "+fmt(last[4]):Number.isFinite(pack)?fmt(pack)+"%":"—"]]);
   $("pack-meter").value=Number.isFinite(pack)?pack:0;
   const events=report.events.slice(Math.max(0,report.events.findLastIndex(line=>line.includes("Begin: Macro"))));
-  let trips=0, success=0, pending=false, resets=0, travel=0, since;
-  for(const line of events) {
-    const [h,m,s]=line.slice(0,8).split(":").map(Number);
-    const time=h*3600+m*60+s;
-    if(since!==undefined) {travel+=(time-since+86400)%86400;since=undefined;}
-    if(line.includes("Traveling:")) since=time;
-    if(line.includes("Traveling: Hive")) {trips++;pending=true;}
-    if(line.includes("Resetting:")) {resets++;pending=false;}
-    if(pending && line.includes("Converting: Backpack")) {success++;pending=false;}
-  }
-  const hasRun=events.some(line=>line.includes("Begin: Macro"));
-  const returns=trips-Number(pending);
+  const {returns,success,resets,travel,hasRun}=summarizeReturns(events);
   const sessionTime=n=>hasRun ? clockText(n||0) : "—";
-  metricList($("totals"),[["채집",sessionTime(live.gather)],["이동 · 로그 기준",sessionTime(travel)],["변환",sessionTime(live.convert)],["복귀 후 바로 변환",returns?Math.round(100*success/returns)+"% ("+success+"/"+returns+")":"—"],["캐릭터 재설정",hasRun?resets+"회":"—"],["퀘스트 완료",hasRun?fmt(live.quests):"—"]]);
+  metricList($("totals"),[["채집",sessionTime(live.gather)],["이동 · 로그 기준",sessionTime(travel)],["변환",sessionTime(live.convert)],["복귀 후 변환 완료",returns?Math.round(100*success/returns)+"% ("+success+"/"+returns+")":"—"],["캐릭터 재설정",hasRun?resets+"회":"—"],["퀘스트 완료",hasRun?fmt(live.quests):"—"]]);
   const buckets=new Map();
   for(let i=1;i<samples.length;i++){
     const hour=Math.floor(samples[i][0]/3600);
@@ -587,7 +599,7 @@ function mountSwarmChrome(){
   $("check-title").prepend(icon("check"));
   $("log-title").prepend(icon("log"));
   $("queue-title").replaceChildren(icon("queue"),"채집 순서");
-  $("overview").before($("gather"));
+  $("goals").before($("gather"));
   $("live-info").insertAdjacentHTML("beforebegin",'<h2 id="session-heading">채집 현황</h2>');
   $("session-heading").prepend(icon("honey"));
   $("add").textContent="＋ 밭 추가";
@@ -652,4 +664,47 @@ function setupUpdates(rpc,canInstall){
     else if(!pending&&(state.status==="available"||state.status==="retry"))draw();
   },1000);
   refresh();
+}
+
+// Goal settings do not change the user's field order or any spending option.
+function setupGatherGoals(schema,values,saveOption){
+  const root=$("goals");
+  if(!schema.GatherGoal)return;
+  const list=root.querySelector("select"),amount=root.querySelector("[name=GoalAmount]"),auto=root.querySelector("[name=OptimizeGather]");
+  const names={Off:"끄기",Honey:"꿀","Sunflower Seed":"해바라기씨",Strawberry:"딸기",Blueberry:"블루베리",Pineapple:"파인애플",
+    "Red Extract":"빨간 추출물","Blue Extract":"파란 추출물",Oil:"오일",Enzymes:"효소",Glue:"글루",Gumdrops:"검드롭",
+    "Honey Mask":"허니 마스크","Bubble Mask":"버블 마스크","Fire Mask":"파이어 마스크","Gummy Mask":"구미 마스크",
+    "Diamond Mask":"다이아몬드 마스크","Demon Mask":"데몬 마스크","Cobalt Guard":"코발트 가드","Crimson Guard":"크림슨 가드",
+    "Honeycomb Belt":"허니콤 벨트","Petal Wand":"페탈 완드","Petal Belt":"페탈 벨트","Golden Gushers":"골든 거셔","Diamond Drenchers":"다이아몬드 드렌처"};
+  for(const id of schema.GatherGoal.options)list.add(new Option(names[id]||id,id));
+  list.value=values.GatherGoal||"Off";
+  amount.value=values.GoalAmount||100000000;
+  auto.checked=values.OptimizeGather==="1";
+  function describe(){
+    const item=list.value;
+    const gear=/Mask|Guard|Belt|Wand|Gushers|Drenchers/.test(item);
+    amount.closest("label").hidden=gear||item==="Off";
+    $("goal-label").textContent=item==="Off"?auto.checked?"수익 자동 최적화":"사용 안 함":names[item]+(gear?"":" · "+Number(amount.value).toLocaleString());
+    $("goal-note").textContent=(item==="Off"?"":gear?"장비에 필요한 과일과 꿀을 모읍니다. 제작과 구매는 직접 진행하세요.":"보유량은 채집 전후에 확인합니다. 목표를 채우면 정지합니다.")+
+      (auto.checked?" 후보별로 두 번씩 측정한 뒤 시간당 순증가량을 비교합니다.":"");
+    $("goal-note").hidden=!$("goal-note").textContent;
+    $("goal-progress").hidden=true;
+  }
+  root.addEventListener("change",async e=>{
+    if(e.target===list && !/Mask|Guard|Belt|Wand|Gushers|Drenchers/.test(list.value) && list.value!=="Off"){
+      amount.value=list.value==="Honey"?"100000000":"1";
+      await saveOption({target:amount});
+    }
+    await saveOption(e);describe();
+  });
+  describe();
+  root.hidden=page!=="gather";
+  root.updateGoal=(runtime)=>{
+    const g=runtime.goal, out=$("goal-progress");
+    out.hidden=!g || runtime.phase==="ready";
+    if(out.hidden)return;
+    const info=[names[g.item]||g.item,g.amount?Number(g.owned).toLocaleString()+" / "+Number(g.amount).toLocaleString():"",eventText(g.field),g.pattern,
+      g.trials?"측정 "+g.trials+"회 · "+Number(g.rate).toLocaleString()+"/h":"",g.detail].filter(Boolean).join(" · ");
+    if(out.dataset.last!==info)out.textContent=out.dataset.last=info;
+  };
 }

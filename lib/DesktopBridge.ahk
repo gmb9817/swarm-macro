@@ -1,13 +1,35 @@
 DesktopDirectory() => EnvGet("SWARM_DESKTOP_DIR")
 DesktopStartHotkey(*) => DesktopCommand(1)
 
+BugrunRetry(kind,untilTime?) {
+	static pending:=Map()
+	if IsSet(untilTime) {
+		pending[kind]:=untilTime
+		MacroIniWrite untilTime,"settings\bugrun-retries.ini","Retry",kind
+	} else if !pending.Has(kind) {
+		value:=IniRead(A_WorkingDir "\settings\bugrun-retries.ini","Retry",kind,0)
+		pending[kind]:=IsInteger(value) && value<=nowUnix()+120 ? Integer(value) : 0
+	}
+	return pending[kind]
+}
+
+BugrunFinish(kind,confirmed) {
+	global
+	local stamp:=nowUnix()
+	if confirmed {
+		LastBugrun%kind%:=stamp
+		MacroIniWrite stamp,"settings\nm_config.ini","Collect","LastBugrun" kind
+	}
+	BugrunRetry(kind,confirmed ? 0 : stamp+120)
+}
+
 BugrunSchedule(&timers?) {
 	global
 	local kind, interval, result := Map(), multiplier := 1 - (MonsterRespawnTime ? MonsterRespawnTime : 0)/100
 	timers := Map()
 	for kind, interval in Map("Ladybugs",330,"RhinoBeetles",330,"Spider",1830,"Mantis",1230,"Scorpions",1230,"Werewolf",3630) {
-		timers[kind] := [LastBugrun%kind%,interval]
-		result[kind] := LastBugrun%kind% + Floor(interval*multiplier) + 1
+		timers[kind] := [LastBugrun%kind%,interval,BugrunRetry(kind)]
+		result[kind] := Max(timers[kind][3], LastBugrun%kind% + Floor(interval*multiplier) + 1)
 	}
 	return result
 }
@@ -81,7 +103,7 @@ DesktopHuntStatus(pid, field) {
 	row := StrSplit(Trim(FileRead(path,"UTF-8")),Chr(9))
 	if row.Length < 12 || row[1] != pid || row[2] != field || !ProcessExist(pid)
 		return 0
-	if !RegExMatch(row[3],"^(visual|estimated|waiting|returning|home|outside|scanning|pursuing)$")
+	if !RegExMatch(row[3],"^(visual|estimated|waiting|returning|home|outside|scanning|pursuing|roaming)$")
 		return 0
 	for col in [8,9,10,11] {
 		if !IsInteger(row[col]) || row[col] < 0
@@ -106,6 +128,9 @@ DesktopPublish() {
 	data["gather"] := SessionGatherTime + MacroActivityElapsed(IsSet(GatherStartTime) ? GatherStartTime : 0,nowUnix())
 	data["convert"] := SessionConvertTime + MacroActivityElapsed(IsSet(ConvertStartTime) ? ConvertStartTime : 0,nowUnix())
 	data["quests"] := SessionQuestsComplete
+	global GoalStatus
+	if IsSet(GoalStatus) && IsObject(GoalStatus)
+		data["goal"]:=GoalStatus
 	data["bugrunReady"] := BugrunSchedule(&timers)
 	data["bugrunTimers"] := timers
 	global StoryQuestTask, PolarQuest, BrownQuest, BuckoQuest, RileyQuest, QuestGatherFieldSlot, PolarPetals, PolarPetalGoal, BeePetalCounter

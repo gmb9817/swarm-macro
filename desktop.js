@@ -5,8 +5,13 @@ if (location.hostname === "127.0.0.1") {
     const key = fragment.get("key") || sessionStorage.getItem("swarmDesktopKey");
     if (key) sessionStorage.setItem("swarmDesktopKey", key);
     if (location.hash) window.history.replaceState(null, "", location.pathname);
-    const nativeFields = {pine:"Pine Tree",stump:"Stump",dandelion:"Dandelion",rose:"Rose",pumpkin:"Pumpkin",spider:"Spider",pepper:"Pepper",mountain:"Mountain Top",blueflower:"Blue Flower",sunflower:"Sunflower",mushroom:"Mushroom",clover:"Clover",strawberry:"Strawberry",bamboo:"Bamboo",pineapple:"Pineapple",cactus:"Cactus",coconut:"Coconut"};
-    const moreFields = {sunflower:"해바라기밭",mushroom:"버섯밭",clover:"클로버밭",strawberry:"딸기밭",bamboo:"대나무밭",pineapple:"파인애플밭",cactus:"선인장밭",coconut:"코코넛밭"};
+    const nativeFields = {
+      dandelion:"Dandelion", sunflower:"Sunflower", mushroom:"Mushroom", blueflower:"Blue Flower", clover:"Clover",
+      spider:"Spider", bamboo:"Bamboo", strawberry:"Strawberry",
+      pineapple:"Pineapple", stump:"Stump",
+      cactus:"Cactus", pumpkin:"Pumpkin", rose:"Rose", pine:"Pine Tree",
+      mountain:"Mountain Top", coconut:"Coconut", pepper:"Pepper"
+    };
     const nativePatterns = {snake:"CornerXSnake",token:"Token",roam:"Roam",hunt:"Hunt",stationary:"Stationary"};
     const nativeSize = {small:"S",medium:"M",large:"L",extraSmall:"XS",extraLarge:"XL"};
     const nativeSpot = {center:"Center",upperLeft:"Upper Left",upperRight:"Upper Right",lowerLeft:"Lower Left",lowerRight:"Lower Right",upper:"Upper",lower:"Lower",left:"Left",right:"Right"};
@@ -364,7 +369,7 @@ if (location.hostname === "127.0.0.1") {
     function lock() {
       const locked = !synced || busy || runtime.phase !== "ready";
       if ($("restore-page")) $("restore-page").disabled = locked;
-      document.querySelectorAll("#settings-form input,#settings-form select,#settings-form button,#preference-list input,#collect-grid input,#collect-grid select,#engine-options-form input,#engine-options-form select,#engine-options-form button,#bugrun input").forEach(input => {
+      document.querySelectorAll("#settings-form input,#settings-form select,#settings-form button,#preference-list input,#collect-grid input,#collect-grid select,#engine-options-form input,#engine-options-form select,#engine-options-form button,#bugrun input,#goals input,#goals select").forEach(input => {
         if (locked && !input.disabled) {
           input.dataset.engineLocked = "1";
           input.disabled = true;
@@ -384,6 +389,7 @@ if (location.hostname === "127.0.0.1") {
       try {
         const previouslyReady = runtime.phase === "ready";
         runtime = await rpc("state");
+        $("goals").updateGoal?.(runtime);
         const profilesChanged = Array.isArray(runtime.trackingFields) &&
           JSON.stringify(runtime.trackingFields) !== JSON.stringify(calibrated);
         if (profilesChanged) {
@@ -455,9 +461,6 @@ if (location.hostname === "127.0.0.1") {
       pages.boost = ["부스트","필드 부스터와 자동 부스트를 설정해요."];
       pages.combat = ["전투","몬스터와 보스"];
       pages.status = ["통계","실행 중인 작업과 최근 기록을 확인해요."];
-      Object.assign(fields,moreFields);
-      delete fields.blueberry;
-      editor.elements.field.replaceChildren(...Object.entries(fields).map(([k,v]) => new Option(v,k)));
       preferences.quest.push(["bucko","벅코 벌","파란 꽃가루와 관련 임무 · 번역기 필요"],["riley","라일리 벌","빨간 꽃가루와 관련 임무 · 번역기 필요"],["honey","꿀벌","꿀 토큰 수집 임무"]);
       try {
         let info;
@@ -528,6 +531,7 @@ if (location.hostname === "127.0.0.1") {
             delete input.dataset.clear;
           }
         }
+        setupGatherGoals(schema,values,saveOption);
         form.addEventListener("change",saveOption);
         $("bugrun-list").addEventListener("change",saveOption);
         await poll();

@@ -10,7 +10,7 @@ const Appearance=(()=>{
     return text
       .replace(/^(.+)을 뺄까요\?$/, "Remove $1?")
       .replace(/^(.+) 설정을 초기화할까요\?$/, "Reset $1 settings?")
-      .replace(/^(.+)의 선택한 채집 방식에 중앙 스프링클러, 이동속도 보정, 밭 보정이 필요해요\.$/,"$1 requires a center sprinkler, speed correction and field calibration.")
+      .replace(/^(.+)의 선택한 채집 방식에 중앙 스프링클러와 이동속도 보정이 필요해요\.$/,"$1 requires a center sprinkler and speed correction.")
       .replace(/(\d+)번째 채집 순서에서 제외합니다\./,"Remove field $1 from the rotation.")
       .replace(/(.+)을 (\d+)번째로 옮겼어요\./,"Moved $1 to position $2.")
       .replace(/‘계속’을 선택한 품목은 순서에 계속 남아요\./g,"Infinite recipes stay in the rotation.")
@@ -45,7 +45,7 @@ const Appearance=(()=>{
     return text
       .replace(/^(.+)을 뺄까요\?$/, "$1を外しますか？")
       .replace(/^(.+) 설정을 초기화할까요\?$/, "$1の設定を初期化しますか？")
-      .replace(/^(.+)의 선택한 채집 방식에 중앙 스프링클러, 이동속도 보정, 밭 보정이 필요해요\.$/,"$1ではスプリンクラーを中央に設定し、移動速度と畑の位置を調整してください。")
+      .replace(/^(.+)의 선택한 채집 방식에 중앙 스프링클러와 이동속도 보정이 필요해요\.$/,"$1ではスプリンクラーを中央に設定し、移動速度補正を有効にしてください。")
       .replace(/(\d+)번째 채집 순서에서 제외합니다\./,"採集順の$1番目から外します。")
       .replace(/(.+)을 (\d+)번째로 옮겼어요\./,"$1を$2番目に移動しました。")
       .replace(/‘계속’을 선택한 품목은 순서에 계속 남아요\./g,"「無限」を選んだレシピは繰り返し作成されます。")

@@ -10,6 +10,8 @@ class HuntTelemetry {
 		this.started := A_TickCount
 		this.lastPublish := 0
 		this.raw := 0
+		this.debugScans:=this.captureLoss
+		this.lastAudit:=0,this.samples:=0,this.counters:=Map(),this.previousFrame:=0
 		this.verified := 0
 		this.moves := 0
 		this.pursuitMoves := 0
@@ -65,6 +67,30 @@ class HuntTelemetry {
 		}
 	}
 
+	Observe(audit,tick) {
+		if !this.debugScans
+			return
+		this.samples++
+		for key,value in audit.OwnProps()
+			this.counters[key]:=this.counters.Get(key,0)+value
+		if this.previousFrame && tick-this.previousFrame<=200
+			this.counters["quick"]:=this.counters.Get("quick",0)+1
+		this.previousFrame:=tick
+		if tick-this.lastAudit<5000
+			return
+		this.lastAudit:=tick
+		this.ReportScans()
+	}
+
+	ReportScans() {
+		if !this.samples
+			return
+		line:=this.field " scans=" this.samples
+		for key,value in this.counters
+			line.=" " key "=" value
+		TokenGatherTrace(line,"scan-audit",0)
+	}
+
 	Scan(raw, verified) {
 		this.raw += raw
 		this.verified += verified
@@ -107,6 +133,7 @@ class HuntTelemetry {
 
 	Finish(*) {
 		this.phase := "stopped"
+		this.ReportScans()
 		this.Publish(true)
 		if this.trustedFrame
 			Gdip_DisposeImage(this.trustedFrame)

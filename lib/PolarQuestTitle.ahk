@@ -88,6 +88,23 @@ nm_NormalizeQuestName(name) {
 	return Trim(RegExReplace(StrLower(name), "[^a-z0-9]+", " "))
 }
 
+OcrWhiteTextMask(crop,w,h,threshold:=135) {
+	if Gdip_LockBits(crop,0,0,w,h,&stride:=0,&scan:=0,&data:=0,3)
+		return false
+	try {
+		loop h {
+			row:=(A_Index-1)*stride
+			loop w {
+				k:=row+4*(A_Index-1),c:=NumGet(scan,k,"UInt")
+				r:=(c>>16)&255,g:=(c>>8)&255,b:=c&255
+				isText:=Min(r,g,b)>=threshold && Max(r,g,b)-Min(r,g,b)<65
+				NumPut("UInt",isText ? 0xff000000 : 0xffffffff,scan,k)
+			}
+		}
+	} finally Gdip_UnlockBits(crop,&data)
+	return true
+}
+
 nm_QuestOcrText(bitmap, allLines := false) {
 	static engine := 0, decoderFactory := 0, unavailable := false
 	if unavailable

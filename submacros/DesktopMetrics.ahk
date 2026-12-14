@@ -23,12 +23,26 @@ if A_Args.Length > 1 {
     monitorLabels := JSON.parse(FileRead(A_ScriptDir "\..\ui\english.json","UTF-8"))
     panel := Gui("+AlwaysOnTop +ToolWindow", "Swarm Macro · 실행 상태")
     panel.BackColor := "1E1E21"
-    panel.SetFont("s10 cFFFFFF", "Malgun Gothic")
-    heading := panel.AddText("w302 h24", "기록 불러오는 중")
-    panel.SetFont("s9 cFFCB45")
-    task := panel.AddText("w302 h36")
-    panel.SetFont("s9 cDFE6EE")
-    recent := panel.AddText("w302 h68")
+    panel.MarginX := 12, panel.MarginY := 8
+    panel.SetFont("s11 bold cFFFFFF", "Malgun Gothic")
+    heading := panel.AddText("x12 y8 w162 h23")
+    panel.SetFont("s9 norm cFFCB45")
+    statsNote := panel.AddText("x174 y11 w134 h19 Right")
+    task := panel.AddText("x12 y34 w296 h36 +0x80")
+    rules := [panel.AddText("x12 y74 w296 h1"), panel.AddText("x12 y135 w296 h1")]
+    metrics := []
+    for name in ["꿀 순증가","예상 꿀 / 시간"] {
+        x := A_Index=1 ? 12 : 164
+        label := panel.AddText("x" x " y83 w144 h18")
+        valueLabel := panel.AddText("x" x " y101 w144 h24 +0x4000", "—")
+        metrics.Push({name:name,label:label,number:valueLabel})
+    }
+    panel.SetFont("s9 bold")
+    logTitle := panel.AddText("x12 y144 w296 h19")
+    panel.SetFont("s9 norm")
+    recent := []
+    Loop 3
+        recent.Push(panel.AddText("x12 y" (166+(A_Index-1)*19) " w296 h19 +0x4080"))
     panel.OnEvent("Close", (*) => ExitApp())
     MonitorAppearance()
     panel.Show("NoActivate x20 y170")
@@ -76,7 +90,20 @@ MonitorAppearance() {
     panel.BackColor := light ? "FFFFFF" : "1E1E21"
     heading.SetFont(light ? "c21232B" : "cFFFFFF")
     task.SetFont(light ? "c795000" : "cFFCB45")
-    recent.SetFont(light ? "c505560" : "cDFE6EE")
+    muted:=light ? "c555C68" : "cB6BBC6"
+    primary:=light ? "c21232B" : "cFFFFFF"
+    for rule in rules
+        rule.Opt(light ? "+BackgroundE4E5EA" : "+Background36363B")
+    for item in metrics {
+        item.label.Text:=MonitorLabel(item.name)
+        item.label.SetFont(muted)
+        item.number.SetFont("s11 bold " primary,"Segoe UI")
+    }
+    logTitle.SetFont(primary)
+    logTitle.Text:=MonitorLabel("최근 기록")
+    statsNote.SetFont(muted)
+    for line in recent
+        line.SetFont(light ? "c505560" : "cDFE6EE")
     heading.Text := monitorJapanese ? "履歴を読込中" : monitorEnglish ? "Loading history" : "기록 불러오는 중"
     if WinExist("ahk_id " panel.Hwnd)
         WinRedraw("ahk_id " panel.Hwnd)
@@ -92,6 +119,59 @@ MonitorLabel(value) {
     return value
 }
 
+MonitorAmount(value) {
+    return RegExReplace(String(Round(value)), "\d(?=(?:\d{3})+$)", "$0,")
+}
+
+MonitorSamples(path, pid) {
+    static cacheKey:="", cache:=0
+    if !FileExist(path)
+        return 0
+    key:=pid "|" FileGetSize(path) "|" FileGetTime(path,"M")
+    if key=cacheKey
+        return cache
+    ; Same 6,000-line window as DesktopServer. Work backwards to find
+    ; the latest session when the macro has returned to the ready screen.
+    fileIn:=FileOpen(path,"r","UTF-8")
+    try {
+        if fileIn.Length>480000 {
+            fileIn.Seek(-480000,2)
+            fileIn.ReadLine()
+        }
+        rows:=StrSplit(RTrim(fileIn.Read(),Chr(13) Chr(10)),Chr(10),Chr(13))
+    } finally fileIn.Close()
+    pair:=0
+    loop Min(rows.Length,6000) {
+        line:=rows[rows.Length-A_Index+1]
+        if !RegExMatch(line,"^\d+,\d+,\d+,\d+,\d+$")
+            continue
+        row:=StrSplit(line,",")
+        if row[5]<10 || row[4]>row[5] || (pid && row[2]!=pid)
+            continue
+        if !pair
+            pair:={first:row,last:row},pid:=row[2]
+        else
+            pair.first:=row
+    }
+    cacheKey:=key,cache:=pair
+    return pair
+}
+
+MonitorStats(engine, path) {
+    pair:=MonitorSamples(path,engine["phase"]="ready" ? 0 : engine["pid"])
+    values:=["—","—"]
+    if pair {
+        elapsed:=pair.last[1]-pair.first[1]
+        gain:=pair.last[3]-pair.first[3]
+        if elapsed>0
+            values[1]:=MonitorAmount(gain)
+        if elapsed>=60
+            values[2]:=MonitorAmount(gain*3600/elapsed)
+    }
+    note:=engine["phase"]="ready" ? (pair ? "마지막 채집 기록" : "실행 후 측정 시작") : ""
+    return {values:values,note:note}
+}
+
 RefreshMonitor() {
     global heading, task, recent, folder, owner, monitorEnglish
     MonitorAppearance()
@@ -102,6 +182,12 @@ RefreshMonitor() {
         seconds := engine["phase"] = "ready" ? 0 : engine["seconds"]
         phase := Map("ready","대기 중","paused","일시정지","running","실행 중")
         heading.Text := MonitorLabel(phase.Get(engine["phase"],"준비 중")) "    " Format("{:02}:{:02}:{:02}",seconds//3600,Mod(seconds//60,60),Mod(seconds,60))
+        stats:=MonitorStats(engine,folder "\hud.csv")
+        for i,item in metrics {
+            if item.number.Text!=stats.values[i]
+                item.number.Text:=stats.values[i]
+        }
+        statsNote.Text:=MonitorLabel(stats.note)
         if engine.Has("hunt") {
             hunt := engine["hunt"]
             status := Map("home","시작점 복귀 중","outside","반경 안의 토큰 대기","scanning","토큰 탐색 중","pursuing","토큰으로 이동 중","visual","위치 확인","estimated","이동 거리로 추정","waiting","위치 재확인 중","returning","제자리 채집으로 전환")
@@ -112,11 +198,11 @@ RefreshMonitor() {
             task.Text := MonitorLabel(engine["repeatTitle"] "`n" step " · " MonitorText(engine["field"]) " 채집 중")
         } else
             task.Text := MonitorText(engine["state"] ": " engine["objective"])
-        lines := StrSplit(Trim(FileRead(folder "\events.log","UTF-8"),Chr(10)),Chr(10))
-        output := ""
-        Loop Min(3,lines.Length)
-            output .= SubStr(MonitorText(lines[lines.Length-A_Index+1]),1,38) Chr(10)
-        recent.Text := output
+        lines := []
+        if FileExist(folder "\events.log")
+            lines := StrSplit(Trim(FileRead(folder "\events.log","UTF-8"),Chr(13) Chr(10)),Chr(10),Chr(13))
+        for i,line in recent
+            line.Text := i<=lines.Length ? MonitorText(lines[lines.Length-i+1]) : ""
     }
 }
 

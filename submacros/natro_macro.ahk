@@ -33,6 +33,7 @@ You should have received a copy of the license along with Natro Macro. If not, p
 #Include "PolarQuestTitle.ahk"
 #Include "PlanterVision.ahk"
 #Include "ActivityProgress.ahk"
+#Include "GoalRuntime.ahk"
 #Include "HiveFence.ahk"
 #Include "StoryQuests.ahk"
 #Include "RepeatQuests.ahk"
@@ -41,6 +42,7 @@ You should have received a copy of the license along with Natro Macro. If not, p
 #Include "ErrorHandling.ahk"
 #Include "TrustedMovement.ahk"
 #Include "TokenProfile.ahk"
+#Include "AutoField.ahk"
 
 #Warn VarUnset, Off
 
@@ -204,10 +206,10 @@ nm_importPatterns()
 		patterns[name] := code
 	}
 	if FileExist(A_WorkingDir "\lib\TokenGather.ahk") {
-		patterns["Token"] := "TokenGatherCycle()"
+		patterns["Token"] := 'TokenGatherLoop("Token")'
 		patternlist.Push("Token")
-		patterns["Roam"] := 'TokenGatherCycle("Roam")'
-		patterns["Hunt"] := 'TokenGatherCycle("Hunt")'
+		patterns["Roam"] := 'TokenGatherLoop("Roam")'
+		patterns["Hunt"] := 'TokenGatherLoop("Hunt")'
 		patternlist.Push("Roam", "Hunt")
 	}
 }
@@ -265,6 +267,9 @@ nm_importPaths()
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ; IMPORT GLOBALS FROM CONFIG
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+GatherGoal:="Off", GoalAmount:=100000000, OptimizeGather:=0
+GoalTrials:=Map(), GoalFailures:=Map(), GoalRoundCount:=0, GoalStatus:=0
+TokenOverlay := 0
 nm_importConfig()
 {
 	global
@@ -283,6 +288,7 @@ nm_importConfig()
 		, "DisableToolUse", 0
 		, "AnnounceGuidingStar", 0
 		, "NewWalk", 1
+		, "TokenOverlay", 0
 		, "HiveSlot", 6
 		, "HiveBees", 50
 		, "PrivServer", ""
@@ -377,7 +383,7 @@ nm_importConfig()
 		, "HoneyAverage", 0
 		, "HoneyUpdateSSCheck", 1)
 
-	config["Gather"] := Map("FieldName1", "Sunflower"
+	config["Gather"] := Map("GatherGoal","Off","GoalAmount",100000000,"OptimizeGather",0,"FieldName1", "Sunflower"
 		, "FieldName2", "None"
 		, "FieldName3", "None"
 		, "FieldPattern1", "Squares"
@@ -2483,7 +2489,8 @@ MainGui.Add("Text", "x177 y241 w30 +BackgroundTrans", "Status:")
 MainGui.SetFont("s8 cDefault Norm", "Tahoma")
 MainGui.Add("Button", "x82 y240 w10 h15 vcurrentFieldUp Disabled", "<").OnEvent("Click", nm_currentFieldUp)
 MainGui.Add("Button", "x165 y240 w10 h15 vcurrentFieldDown Disabled", ">").OnEvent("Click", nm_currentFieldDown)
-MainGui.Add("Text", "x92 y240 w73 +center +BackgroundTrans +border vCurrentField", CurrentField:=FieldName%CurrentFieldNum%)
+MainGui.Add("Text", "x92 y240 w73 +center +BackgroundTrans +border vCurrentField", "")
+nm_SelectFieldSlot()
 MainGui.Add("Text", "x220 y240 w275 +BackgroundTrans +border vstate", "Startup: UI")
 
 ; version label and links
@@ -4352,54 +4359,37 @@ AsyncHttpRequest(method, url, func?, headers?)
 }
 
 ;current field up/down
-nm_currentFieldUp(*){
-	global CurrentField, CurrentFieldNum
-	if(CurrentFieldNum=1) { ;wrap around to bottom
-		if(FieldName3!="None") {
-			CurrentFieldNum:=3
-			CurrentField:=FieldName3
-		} else if (FieldName2!="None") {
-			CurrentFieldNum:=2
-			CurrentField:=FieldName2
-		} else {
-			CurrentFieldNum:=1
-			CurrentField:=FieldName1
-		}
-	} else if(CurrentFieldNum=2) {
-		CurrentFieldNum:=1
-		CurrentField:=FieldName1
-	} else if(CurrentFieldNum=3) {
-		CurrentFieldNum:=2
-		CurrentField:=FieldName2
+nm_ResolveFieldSlot(names,current,direction:=0) {
+	global paths
+	start:=IsInteger(current) && current>=1 && current<=3 ? Integer(current) : 1
+	; Preserve a valid saved position, otherwise restart at the first field.
+	if !direction && paths["gtf"].Has(StrReplace(names[start]," "))
+		return start
+	loop 3 {
+		slot:=direction ? Mod(start-1+direction*A_Index+3,3)+1 : A_Index
+		name:=names[slot]
+		if name!="" && name!="None" && paths["gtf"].Has(StrReplace(name," "))
+			return slot
 	}
-	MainGui["CurrentField"].Text := CurrentField
-	MacroIniWrite CurrentFieldNum, "settings\nm_config.ini", "Gather", "CurrentFieldNum"
+	return 0
 }
-nm_currentFieldDown(*){
-	global CurrentField, CurrentFieldNum
-	if(CurrentFieldNum=1) {
-		if(FieldName2!="None") {
-			CurrentFieldNum:=2
-			CurrentField:=FieldName2
-		} else { ;default to 1
-			CurrentFieldNum:=1
-			CurrentField:=FieldName1
-		}
-	} else if(CurrentFieldNum=2) {
-		if(FieldName3!="None") {
-			CurrentFieldNum:=3
-			CurrentField:=FieldName3
-		} else { ;default to 1
-			CurrentFieldNum:=1
-			CurrentField:=FieldName1
-		}
-	} else if(CurrentFieldNum=3) {
-		CurrentFieldNum:=1
-		CurrentField:=FieldName1
+
+nm_SelectFieldSlot(direction:=0) {
+	global CurrentField,CurrentFieldNum,FieldName1,FieldName2,FieldName3,MainGui
+	names:=[FieldName1,FieldName2,FieldName3]
+	slot:=nm_ResolveFieldSlot(names,CurrentFieldNum,direction)
+	nextSlot:=slot ? slot : 1
+	CurrentField:=slot ? names[slot] : "None"
+	MainGui["CurrentField"].Text:=CurrentField
+	if CurrentFieldNum!=nextSlot {
+		CurrentFieldNum:=nextSlot
+		MacroIniWrite CurrentFieldNum, "settings\nm_config.ini", "Gather", "CurrentFieldNum"
 	}
-	MainGui["CurrentField"].Text := CurrentField
-	MacroIniWrite CurrentFieldNum, "settings\nm_config.ini", "Gather", "CurrentFieldNum"
+	return slot
 }
+
+nm_currentFieldUp(*) => nm_SelectFieldSlot(-1)
+nm_currentFieldDown(*) => nm_SelectFieldSlot(1)
 
 ;error balloon tip (used to show info on incorrect inputs)
 nm_ShowErrorBalloonTip(Ctrl, Title, Text){
@@ -10553,33 +10543,33 @@ nm_BeesmasInterrupt() {
 nm_BugrunInterrupt() {
 	global BugrunInterruptCheck, HiveBees
 	now := nowUnix()
-	multiplier := 1-(MonsterRespawnTime?MonsterRespawnTime:0)*0.01
+	schedule:=BugrunSchedule()
 	return ((((BugrunInterruptCheck && BugrunLadybugsCheck)
 			|| (PolarQuestCheck && PolarQuestGatherInterruptCheck && QuestLadybugs)
 			|| (RileyQuestCheck && RileyQuestGatherInterruptCheck && (RileyLadybugs || RileyAll)))
-			&& ((now-LastBugrunLadybugs)>floor(330*multiplier)))
+			&& (now>=schedule["Ladybugs"]))
 		|| (((BugrunInterruptCheck && BugrunRhinoBeetlesCheck)
 			|| (PolarQuestCheck && PolarQuestGatherInterruptCheck && QuestRhinoBeetles)
 			|| (RileyQuestCheck && RileyQuestGatherInterruptCheck && RileyAll)
 			|| (BuckoQuestCheck && BuckoQuestGatherInterruptCheck && BuckoRhinoBeetles))
-			&& ((now-LastBugrunRhinoBeetles)>floor(330*multiplier)))
+			&& (now>=schedule["RhinoBeetles"]))
 		|| (((BugrunInterruptCheck && BugrunSpiderCheck)
 			|| (PolarQuestCheck && PolarQuestGatherInterruptCheck && QuestSpider)
 			|| (RileyQuestCheck && RileyQuestGatherInterruptCheck && RileyAll))
-			&& HiveBees >= 5 && ((now-LastBugrunSpider)>floor(1830*multiplier)))
+			&& HiveBees >= 5 && (now>=schedule["Spider"]))
 		|| (((BugrunInterruptCheck && BugrunMantisCheck)
 			|| (PolarQuestCheck && PolarQuestGatherInterruptCheck && QuestMantis)
 			|| (RileyQuestCheck && RileyQuestGatherInterruptCheck && RileyAll)
 			|| (BuckoQuestCheck && BuckoQuestGatherInterruptCheck && BuckoMantis))
-			&& HiveBees >= 10 && ((now-LastBugrunMantis)>floor(1230*multiplier)))
+			&& HiveBees >= 10 && (now>=schedule["Mantis"]))
 		|| (((BugrunInterruptCheck && BugrunScorpionsCheck)
 			|| (PolarQuestCheck && PolarQuestGatherInterruptCheck && QuestScorpions)
 			|| (RileyQuestCheck && RileyQuestGatherInterruptCheck && (RileyScorpions || RileyAll)))
-			&& HiveBees >= 15 && ((now-LastBugrunScorpions)>floor(1230*multiplier)))
+			&& HiveBees >= 15 && (now>=schedule["Scorpions"]))
 		|| (((BugrunInterruptCheck && BugrunWerewolfCheck)
 			|| (PolarQuestCheck && PolarQuestGatherInterruptCheck && QuestWerewolf)
 			|| (RileyQuestCheck && RileyQuestGatherInterruptCheck && RileyAll))
-			&& HiveBees >= 15 && ((now-LastBugrunWerewolf)>floor(3630*multiplier))))
+			&& HiveBees >= 15 && (now>=schedule["Werewolf"])))
 }
 nm_GatherBoostInterrupt() => (now := nowUnix(), ((now-GatherFieldBoostedStart<900) || (now-LastGlitter<900) || nm_boostBypassCheck()))
 nm_MemoryMatchInterrupt() {
@@ -10846,6 +10836,27 @@ nm_PlanterTimeUpdate(FieldName, SetStatus := 1) {
 	}
 }
 
+nm_CoconutOccupied(arrival:=false) {
+	hwnd:=GetRobloxHWND(),started:=A_TickCount,previous:=false
+	; The crab spawns after the player crosses the edge. Check before
+	; placing sprinklers, including frames where the HUD masks its bar.
+	loop {
+		if !hwnd || !WinActive("ahk_id " hwnd) || !GetRobloxClientPos(hwnd)
+			return false
+		img:=Gdip_BitmapFromScreen(windowX "|" windowY "|" windowWidth "|" windowHeight)
+		if !img
+			return false
+		try visible:=CoconutEyesVisible(img) || CoconutBarVisible(img)
+		finally Gdip_DisposeImage(img)
+		if visible && previous
+			return true
+		if (!arrival && !visible) || A_TickCount-started>=4000
+			return false
+		previous:=visible
+		Sleep 90
+	}
+}
+
 nm_HealthDetection(w:=0) {
 	hwnd := GetRobloxHWND()
 	if !hwnd || !WinActive("ahk_id " hwnd) || !GetRobloxClientPos(hwnd)
@@ -10954,6 +10965,46 @@ PostSubmacroMessage(submacro, args*){
 		try MacroPost(args*)
 	DetectHiddenWindows 0
 }
+nm_GatherBagPending(value?) {
+	static pending:=false
+	if IsSet(value)
+		pending:=value
+	return pending
+}
+
+nm_PollenResetGuard() {
+	global HiveConfirmed
+	if !nm_GatherBagPending()
+		return true
+	hwnd:=GetRobloxHWND()
+	if !hwnd || !WinActive("ahk_id " hwnd)
+		return false
+	offset:=GetYOffset(hwnd)
+	hud:=ReadActivityHud(hwnd,offset)
+	if !hud || hud.pollen<0 {
+		Sleep 300
+		hud:=ReadActivityHud(hwnd,offset)
+	}
+	if hud && hud.pollen>0 && nm_ConfirmAtHive(offset) {
+		HiveConfirmed:=1
+		nm_convert()
+		hud:=ReadActivityHud(hwnd,offset)
+	}
+	; Reacquire the HUD after temporary effects or a capacity change.
+	; Each attempt still requires three matching reads with zero pollen.
+	loop 3 {
+		if ConfirmEmptyBackpack(hwnd,offset,hud)
+			break
+		if A_Index=3 || (hud && hud.pollen>0) || !WinActive("ahk_id " hwnd)
+			return false
+		Sleep 300
+		offset:=GetYOffset(hwnd)
+		hud:=ReadActivityHud(hwnd,offset)
+	}
+	nm_GatherBagPending(false)
+	return true
+}
+
 nm_Reset(checkAll:=1, wait:=2000, convert:=1, force:=0){
 	global resetTime, youDied, KeyDelay, SC_E, SC_Esc, SC_R, SC_Enter, RotRight, RotLeft, RotUp, RotDown, ZoomOut, objective, AFBrollingDice, AFBuseGlitter, AFBuseBooster, currentField, HiveConfirmed, GameFrozenCounter, bitmaps
 	;check for game frozen conditions
@@ -11089,6 +11140,11 @@ nm_Reset(checkAll:=1, wait:=2000, convert:=1, force:=0){
 		;check to make sure there is no Memory Match
 		nm_SolveMemoryMatch()
 
+		if !nm_PollenResetGuard() {
+			nm_setStatus("Warning","채집 후 가방이 비었는지 확인할 수 없어 재설정 전에 정지했습니다.")
+			stop()
+			return false
+		}
 		nm_setStatus("Resetting", "Character " . Mod(A_Index, 10))
 		MouseMove windowX+350, windowY+offsetY+100
 		PrevKeyDelay:=A_KeyDelay
@@ -11114,6 +11170,14 @@ nm_Reset(checkAll:=1, wait:=2000, convert:=1, force:=0){
 		; Nate's quick fix for laggy pcs - Will be removed soon
 		Sleep 2000 + 1000 * A_Index
 
+		; Small windows keep the last zoom across respawns.
+		if windowHeight <= 750 && WinActive("ahk_id " hwnd) {
+			priorDuration := A_KeyDuration
+			SetKeyDelay 40, 25
+			try SendEvent "{" ZoomOut " 16}{" RotDown " 11}{" RotUp " 7}"
+			finally SetKeyDelay PrevKeyDelay, priorDuration
+			Sleep 350
+		}
 		; hive check
 		wasAtHive := atHive()
 		if !wasAtHive && nm_DetectSpawn() {
@@ -11131,7 +11195,22 @@ nm_Reset(checkAll:=1, wait:=2000, convert:=1, force:=0){
 				HiveConfirmed := 1
 		} else {
 			; A visible hive prompt allows a finer sweep without guessing the heading.
-			nm_SetHiveCameraDirection(wasAtHive ? 1 : 4)
+			if !nm_SetHiveCameraDirection(wasAtHive ? 1 : 4) && wasAtHive && windowHeight<=750
+				&& WinActive("ahk_id " hwnd) && GetRobloxClientPos(hwnd) && atHive() {
+				; Keyboard zoom can be ignored during respawn. Retry the
+				; camera only, away from the scrolling inventory and hotbar.
+				nm_setStatus("Aligning","Hive camera")
+				MouseMove windowX+windowWidth//2,windowY+windowHeight//2
+				loop 4 {
+					if !WinActive("ahk_id " hwnd)
+						break
+					SendEvent "{WheelDown 6}"
+					Sleep 100
+				}
+				Sleep 350
+				if WinActive("ahk_id " hwnd)
+					nm_SetHiveCameraDirection(1)
+			}
 		}
 	}
 	;convert
@@ -11168,6 +11247,7 @@ nm_HealthBar() {
 	return detection
 }
 nm_ConfirmAtHive(currentOffset?){
+	static nextRead := 0
 	if !IsSet(currentOffset)
 		currentOffset := offsetY
 	pBMScreen := Gdip_BitmapFromScreen(windowX+windowWidth//2-200 "|" windowY+currentOffset "|400|125")
@@ -11178,7 +11258,16 @@ nm_ConfirmAtHive(currentOffset?){
 		return 1
 	}
 	Gdip_DisposeImage(pBMScreen)
-	return 0
+	if A_TickCount < nextRead || !WinActive("ahk_id " GetRobloxHWND())
+		return 0
+	nextRead := A_TickCount+300
+	img := Gdip_BitmapFromScreen(windowX+windowWidth//2-200 "|" windowY+currentOffset+36 "|400|120")
+	if !img
+		return 0
+	try {
+		prompt := ReadHivePromptText(img)
+		return ReadMakeHoneyPromptText(prompt) || ReadEmptyHiveText(prompt) || IsMakeHoneyLabel(img)
+	} finally Gdip_DisposeImage(img)
 }
 nm_DetectSpawn() { ; some of the code was from hive check, repurposing it here since it seems to reliably detect hive slots even when the stuff is really bad
     ActivateRoblox()
@@ -11253,6 +11342,62 @@ nm_spawnMoveTo(moves) {
 nm_SetHiveCameraDirection(rotations){
 	global HiveConfirmed
 	static hivedown := 0
+	if rotations=1 && windowHeight<=750 {
+		hivedown:=0
+		loop 8 {
+			Sleep 350
+			if !WinActive("ahk_id " GetRobloxHWND()) || !GetRobloxClientPos()
+				return false
+			view:=Gdip_BitmapFromScreen(windowX "|" windowY "|" windowWidth "|" windowHeight)
+			if view {
+				try front:=HiveFrontAligned(view)
+				finally Gdip_DisposeImage(view)
+				if front {
+					HiveConfirmed:=1
+					return true
+				}
+			}
+			img:=Gdip_BitmapFromScreen(windowX "|" windowY+Floor(windowHeight*.59) "|" windowWidth "|" Floor(windowHeight*.235))
+			if img {
+				try aligned:=HiveBaseAligned(img)
+				finally Gdip_DisposeImage(img)
+				if aligned {
+					loop 4
+						SendEvent("{" RotRight "}"), Sleep(90)
+					SendEvent "{" ZoomOut " 5}"
+					Sleep 350
+					; A close rear wall can match at 45 degrees. Recheck both pads
+					; once zoom has settled before committing to a travel direction.
+					Sleep 450
+					if windowWidth>=1.23*windowHeight && HiveSlot>1 && HiveSlot<6 {
+						loop 8 {
+							if !WinActive("ahk_id " GetRobloxHWND())
+								return false
+							view:=Gdip_BitmapFromScreen(windowX "|" windowY "|" windowWidth "|" windowHeight)
+							if !view
+								return false
+							try front:=HiveFrontAligned(view)
+							finally Gdip_DisposeImage(view)
+							if front
+								break
+							SendEvent "{" RotRight "}"
+							Sleep 380
+						}
+						if !front
+							return false
+					}
+					if nm_ConfirmAtHive(GetYOffset()) || (Sleep(350),nm_ConfirmAtHive(GetYOffset())) {
+						HiveConfirmed:=1
+						return true
+					}
+					return false
+				}
+			}
+			SendEvent "{" RotRight "}"
+		}
+		if windowWidth>=1.23*windowHeight && HiveSlot>1 && HiveSlot<6
+			return false
+	}
 	if hivedown
 		sendinput "{" RotDown "}"
 	region := windowX "|" windowY+3*windowHeight//4 "|" windowWidth "|" windowHeight//4
@@ -11534,22 +11679,78 @@ nm_gotoCannon(){
 		CloseRoblox()
 	}
 }
-nm_FindHivePrompt(hwnd,offsetY) {
-	global LeftKey
+nm_HivePadReading(hwnd) {
+	if !WinActive("ahk_id " hwnd) || !GetRobloxClientPos(hwnd)
+		return 0
+	img:=Gdip_BitmapFromScreen(windowX "|" windowY "|" windowWidth "|" windowHeight)
+	if !img
+		return 0
+	try return HivePadCenter(img)
+	finally Gdip_DisposeImage(img)
+}
+
+nm_FindHivePrompt(hwnd,offsetY,reverse:=false,alignPads:=false,&sawRow:=false) {
+	global LeftKey,RightKey,FwdKey,BackKey
+	key:=reverse ? RightKey : LeftKey
 	if !WinActive("ahk_id " hwnd)
 		return false
 	if nm_ConfirmAtHive(offsetY)
 		return true
 	started := A_TickCount
-	SendInput "{" LeftKey " down}"
-	try {
-		while A_TickCount-started < 15000 && WinActive("ahk_id " hwnd) {
-			if nm_ConfirmAtHive(offsetY)
+	; OCR can finish after the player has already crossed the pad.
+	; Stop during each read and let the prompt settle before continuing.
+	while A_TickCount-started < 15000 && WinActive("ahk_id " hwnd) {
+		SendInput "{" key " down}"
+		try Sleep 185
+		finally SendInput "{" key " up}"
+		Sleep 135
+		if !WinActive("ahk_id " hwnd)
+			return false
+		if nm_ConfirmAtHive(offsetY)
+			return true
+		if alignPads && Mod(A_Index,3)=1 {
+			center:=nm_HivePadReading(hwnd)
+			if !center
+				continue
+			Sleep 100
+			second:=nm_HivePadReading(hwnd)
+			if !second || Abs(second-center)>.012
+				continue
+			alignPads:=false,sawRow:=true
+			errorY:=.549-(center+second)/2
+			if Abs(errorY)<.018
+				continue
+			distance:=Min(2.15,Abs(errorY)/.027)
+			nm_setStatus("Traveling","Hive - pad alignment " Round(distance,2) " tiles")
+			if !WinActive("ahk_id " hwnd) || !nm_RunFieldPath(nm_Walk(distance,errorY>0 ? FwdKey : BackKey))
+				return false
+			Sleep 220
+			if WinActive("ahk_id " hwnd) && nm_ConfirmAtHive(offsetY)
 				return true
-			Sleep 10
 		}
-	} finally SendInput "{" LeftKey " up}"
+	}
 	return false
+}
+
+nm_HiveRampRecovery(hwnd) {
+	global BackKey
+	loop 2 {
+		if !WinActive("ahk_id " hwnd) || !GetRobloxClientPos(hwnd)
+			return false
+		img:=Gdip_BitmapFromScreen(windowX "|" windowY "|" windowWidth "|" windowHeight)
+		if !img
+			return false
+		try stuck:=HiveRampCorner(img)
+		finally Gdip_DisposeImage(img)
+		if !stuck
+			return false
+		Sleep 120
+	}
+	nm_setStatus("Traveling","Hive - leaving ramp corner")
+	if !nm_RunFieldPath(nm_Walk(5,BackKey))
+		return false
+	Sleep 300
+	return WinActive("ahk_id " hwnd) && nm_RunFieldPath(nm_Walk(3.15,BackKey))
 }
 
 nm_HiveFenceRecovery(hwnd) {
@@ -11580,15 +11781,25 @@ nm_HiveFenceRecovery(hwnd) {
 	finally nm_endWalk()
 }
 
-nm_findHiveSlot(){
+nm_findHiveSlot(reverse:=false,alignPads:=false){
 	global FwdKey, LeftKey, BackKey, RightKey, RotLeft, RotRight, ZoomIn, ZoomOut, KeyDelay, HiveConfirmed, bitmaps
 	hwnd := GetRobloxHWND()
 	offsetY := GetYOffset(hwnd)
 	GetRobloxClientPos(hwnd)
 	MouseMove windowX+350, windowY+offsetY+100
-	HiveConfirmed := nm_FindHivePrompt(hwnd,offsetY)
-	if !HiveConfirmed && nm_HiveFenceRecovery(hwnd)
-		HiveConfirmed := nm_FindHivePrompt(hwnd,offsetY)
+	sawRow:=false
+	HiveConfirmed := nm_FindHivePrompt(hwnd,offsetY,reverse,alignPads,&sawRow)
+	if !HiveConfirmed && !reverse && WinActive("ahk_id " hwnd) {
+		if nm_HiveRampRecovery(hwnd) || nm_HiveFenceRecovery(hwnd)
+			HiveConfirmed := nm_FindHivePrompt(hwnd,offsetY,false,alignPads)
+		else if alignPads && sawRow {
+			; Only retrace a confirmed row. The return walk may land past
+			; the player's own pad, especially at hive slot 3.
+			reverse:=true
+			nm_setStatus("Traveling","Hive - checking row in reverse")
+			HiveConfirmed := nm_FindHivePrompt(hwnd,offsetY,true,true)
+		}
+	}
 
 	if (HiveConfirmed = 1) ; check that hive slot was not overrun, at the expense of a small delay
 	{
@@ -11610,7 +11821,7 @@ nm_findHiveSlot(){
 			}
 			else
 			{
-				movement := nm_Walk(1.5, RightKey)
+				movement := nm_Walk(1.5, reverse ? LeftKey : RightKey)
 				nm_createWalk(movement)
 				KeyWait "F14", "D T5 L"
 				KeyWait "F14", "T5 L"
@@ -13865,13 +14076,16 @@ nm_RunSelectedBugs() {
 		return
 	}
 	NightMemoryMatchCheck := StingerCheck := MondoBuffCheck := AutoFieldBoostActive := 0
+	QuestLadybugs:=QuestRhinoBeetles:=QuestSpider:=QuestMantis:=QuestScorpions:=QuestWerewolf:=0
+	BuckoRhinoBeetles:=BuckoMantis:=RileyLadybugs:=RileyScorpions:=RileyAll:=0
 	nm_setStatus("Bugrun", "일반 몬스터 순회 시작")
 	nm_Bugrun(true)
 	nm_setStatus("Bugrun", "일반 몬스터 순회 종료")
 }
 
-; Count ordinary enemies independently of the small boss HP masks.
+; Share the scale-independent HP detector with the boss tracker.
 nm_BugBars(&valid?) {
+	global BugLowHealth
 	valid := false
 	hwnd := GetRobloxHWND()
 	if !hwnd || !WinActive("ahk_id " hwnd) || !GetRobloxClientPos(hwnd) || windowHeight < 250
@@ -13880,42 +14094,28 @@ nm_BugBars(&valid?) {
 	if !img
 		return []
 	valid := true
-	try return nm_CountBugBars(img)
-	finally Gdip_DisposeImage(img)
+	try {
+		hp:=BossHealthBars(img,&positions)
+		for percent in hp
+			if percent<=40
+				BugLowHealth:=true
+		return positions
+	} finally Gdip_DisposeImage(img)
 }
 
 nm_CountBugBars(img) {
-	static masks := []
-	if !masks.Length {
-		for color in [0xff1fe744, 0xff6b131a] {
-			mask := Gdip_CreateBitmap(18,4)
-			g := Gdip_GraphicsFromImage(mask)
-			Gdip_GraphicsClear(g, color)
-			Gdip_DeleteGraphics(g)
-			masks.Push(mask)
-		}
-	}
-	bars := [], brush := Gdip_BrushCreateSolid(0xff000000), g := Gdip_GraphicsFromImage(img)
-	try {
-		for mask in masks {
-			loop 6 {
-				if Gdip_ImageSearch(img,mask,&pos) <= 0
-					break
-				point := StrSplit(pos,","), x := Number(point[1]), y := Number(point[2])
-				frame := GdipSearchFrame(img)
-				try isPlanter := PlanterBarShape(frame,x,y)
-				finally frame.Close()
-				; Mask the label and both halves so damaged HP counts once.
-				Gdip_FillRectangle(g,brush,x-95,y-4,285,36)
-				if !isPlanter
-					bars.Push([x,y])
-			}
-		}
-		return bars
-	} finally {
-		Gdip_DeleteGraphics(g)
-		Gdip_DeleteBrush(brush)
-	}
+	BossHealthBars(img,&positions)
+	return positions
+}
+
+; Let nearby bees catch up after a cannon flight. Once pollen or a kill
+; proves contact, do not reset the character just to inspect the same field.
+nm_BugStayAtField(field,prior) {
+	hwnd:=GetRobloxHWND()
+	if !hwnd || !WinActive("ahk_id " hwnd)
+		return true
+	hud:=ReadActivityHud(hwnd,GetYOffset(hwnd))
+	return !hud || hud.pollen!=0 || nm_BugMessages(field,nm_BugReadNotices(hwnd))>nm_BugMessages(field,prior)
 }
 
 ; A visible bar keeps the fight alive. A camera turn can hide it briefly.
@@ -13986,52 +14186,112 @@ nm_DodgeBug(keys, factor, legs, &leg, &observed) {
 	}
 }
 
+nm_BugReadNotices(hwnd) {
+	wide:=nm_NotificationText(hwnd,310)
+	if !WinActive("ahk_id " hwnd) || !GetRobloxClientPos(hwnd) || windowWidth>1080 || windowHeight<450
+		return wide
+	img:=Gdip_BitmapFromScreen(windowX+windowWidth-192 "|" windowY+windowHeight-310 "|176|310")
+	if !img
+		return wide
+	large:=0
+	try {
+		large:=Gdip_ResizeBitmap(img,528,930,7)
+		if large
+			return wide "|~|" nm_QuestOcrText(large,true)
+	} catch {
+		return wide
+	} finally {
+		if large
+			Gdip_DisposeImage(large)
+		Gdip_DisposeImage(img)
+	}
+	return wide
+}
+
 nm_BugMessages(field, text) {
+	; Two crops of the same notification stack are alternate readings.
+	if InStr(text,"|~|") {
+		parts:=StrSplit(text,"|~|")
+		return Max(nm_BugMessages(field,parts[1]),nm_BugMessages(field,parts[2]))
+	}
 	static fields := Map("spider","spider", "strawberry","ladybug", "mushroom","ladybug",
 		"clover","ladybug|rhinobeetle", "blue flower","rhinobeetle", "bamboo","rhinobeetle",
 		"pineapple","rhinobeetle|mantis", "pumpkin","werewolf", "pine tree","mantis", "rose","scorpion")
 	kinds := fields.Get(StrLower(field),"")
 	if !kinds
 		return 0
-	compact := RegExReplace(StrLower(text),"[^a-z]","")
+	compact := RegExReplace(StrReplace(StrLower(text),"0","o"),"[^a-z]","")
+	compact:=StrReplace(StrReplace(compact,"werewoif","werewolf"),"battiepoints","battlepoints")
 	RegExReplace(compact,"defeated(?:" kinds ")","",&count)
-	return count
+	; The small client crops the left side of reward notifications.
+	; A species name alone may just be an enemy label.
+	rewardText:=StrReplace(StrReplace(compact,"scorion","scorpion"),"attiepoin","attlepoin")
+	RegExReplace(rewardText,"b?attlepoints?[a-z]{0,8}?(?:" kinds ")","",&rewards)
+	return Max(count,rewards)
 }
 
-nm_RecordBugFight(field, expected, observed, cleared) {
-	global TotalBugKills, SessionBugKills, youDied
-	notices := observed && !youDied ? nm_BugMessages(field,nm_NotificationText(GetRobloxHWND(),310)) : 0
-	if !observed || (!cleared && !notices) || youDied {
+nm_RecordBugFight(field, expected, observed, cleared, priorNotices,&newKinds?) {
+	global TotalBugKills, SessionBugKills, youDied, BugLowHealth
+	newKinds:=Map(),notices:=0,started:=A_TickCount,missing:=0
+	; After restoring the camera, a full-health enemy can come back into
+	; view. Do not count an off-screen bar as a kill.
+	loop {
+		hwnd:=GetRobloxHWND()
+		if youDied || !hwnd || !WinActive("ahk_id " hwnd)
+			return false
+		bars:=nm_BugBars(&valid)
+		if !valid
+			return false
+		if bars.Length {
+			missing:=0
+			if A_TickCount-started>12000
+				break
+			Sleep 150
+			continue
+		}
+		if !missing
+			missing:=A_TickCount
+		current:=nm_BugReadNotices(hwnd)
+		for kind,testField in Map("ladybug","mushroom","rhinobeetle","blue flower","mantis","pine tree","spider","spider","scorpion","rose","werewolf","pumpkin") {
+			if !nm_BugMessages(field,"Defeated " kind)
+				continue
+			delta:=nm_BugMessages(testField,current)-nm_BugMessages(testField,priorNotices)
+			if delta>newKinds.Get(kind,0)
+				notices+=delta-newKinds.Get(kind,0),newKinds[kind]:=delta
+		}
+		if notices>=expected || (BugLowHealth && A_TickCount-missing>=750)
+			break
+		if A_TickCount-started>=(observed ? 5500 : 900)
+			break
+		Sleep 145
+	}
+	cleared:=missing && A_TickCount-missing>=750 && BugLowHealth && !bars.Length
+	if bars.Length
+		return false
+	if (!(observed && cleared) && !notices) || youDied || !WinActive("ahk_id " GetRobloxHWND()) {
 		nm_setStatus("Bugrun", field " - 처치 확인 실패")
 		return false
 	}
-	count := Min(expected, Max(notices, cleared ? observed : 0))
+	count := Min(expected, Max(notices, cleared ? 1 : 0))
 	nm_setStatus("Bugrun", field " - " (notices >= count ? "처치 알림 " : "체력바 소멸 ") count "마리")
 	TotalBugKills += count
 	SessionBugKills += count
 	PostSubmacroMessage("StatMonitor", 0x5555, 3, count)
 	MacroIniUpdate("settings\nm_config.ini", "Status", Map("TotalBugKills", TotalBugKills, "SessionBugKills", SessionBugKills))
-	return (cleared || notices >= expected) && !youDied
+	; Loot after a confirmed partial kill and a stable clear view.
+	; Only the actual evidence above contributes to the kill counter.
+	return (cleared || notices>=expected || (notices && missing && A_TickCount-missing>=1600)) && !youDied
 }
 
 nm_ReachBugField(field) {
-	global MoveMethod, paths
-	if nm_gotoField(field)
+	if nm_gotoField(field,true)
 		return true
-	; A stopped route is not evidence of a cleared field.
-	if MoveMethod = "Cannon" && WinActive("ahk_id " GetRobloxHWND()) {
-		nm_setStatus("Bugrun", field " - 대포 경로 중단, 도보로 재시도")
-		nm_Reset(1, 0)
-		nm_setShiftLock(0)
-		if nm_RunFieldPath(paths["gtf"][StrReplace(field," ")], "Walk")
-			return true
-	}
 	nm_setStatus("Bugrun", field " - 이동 실패, 순회 중단")
 	return false
 }
 
 nm_Bugrun(once := false){
-	global youDied, MoveMethod, MoveSpeedNum, currentWalk, objective, HiveBees, MonsterRespawnTime, DisableToolUse
+	global BugLowHealth, youDied, MoveMethod, MoveSpeedNum, currentWalk, objective, HiveBees, MonsterRespawnTime, DisableToolUse
 		, QuestLadybugs, QuestRhinoBeetles, QuestSpider, QuestMantis, QuestScorpions, QuestWerewolf
 		, BuckoRhinoBeetles, BuckoMantis, RileyLadybugs, RileyScorpions, RileyAll
 		, GatherFieldBoostedStart, LastGlitter
@@ -14063,27 +14323,40 @@ nm_Bugrun(once := false){
 	bypass:=0
 	MoveSpeedFactor := round(18/MoveSpeedNum, 2)
 	; Shared fields must not advance the other species' cooldown.
-	schedule := BugrunSchedule(), started := nowUnix()
+	schedule := BugrunSchedule(), started := nowUnix(), killed:=Map(), lastCleared:=""
+	ReturnFromBugrun() {
+		if BugRunField="" || youDied || !WinActive("ahk_id " GetRobloxHWND())
+			return
+		if lastCleared!=BugRunField && !nm_BugStayAtField(BugRunField,priorNotices)
+			return
+		if BugRunField="rose" && found {
+			SendInput "{" RotRight " 4}"
+			Sleep 350
+		}
+		if !nm_walkFrom(BugRunField) || !nm_findHiveSlot(false,true)
+			nm_setStatus("Warning",BugRunField " - hive return not confirmed")
+	}
 	dueLadybugs := (BugrunLadybugsCheck || QuestLadybugs || RileyLadybugs || RileyAll) && started >= schedule["Ladybugs"]
 	dueRhinoBeetles := (BugrunRhinoBeetlesCheck || QuestRhinoBeetles || BuckoRhinoBeetles || RileyAll) && started >= schedule["RhinoBeetles"]
 	dueMantis := (BugrunMantisCheck || QuestMantis || BuckoMantis || RileyAll) && started >= schedule["Mantis"]
-	if(((BugrunSpiderCheck || QuestSpider || RileyAll) && (nowUnix()-LastBugrunSpider)>floor(1830*(1-(MonsterRespawnTime?MonsterRespawnTime:0)*0.01))) && HiveBees>=5){ ;30 minutes
+	if(((BugrunSpiderCheck || QuestSpider || RileyAll) && started>=schedule["Spider"]) && HiveBees>=5){ ;30 minutes
 		nm_updateAction("Bugrun")
 		loop 1 {
 			if nm_NightInterrupt()
 				return
 			;spider
 			BugRunField:="Spider"
+			priorNotices:=nm_BugReadNotices(GetRobloxHWND())
 			success:=0
 			while (not success){
-				if(A_Index>=3)
+				if(A_Index>=3 || (A_Index=2 && nm_BugStayAtField(BugRunField,priorNotices)))
 					break
 				wait:=min(20000, (50-HiveBees)*1000)
 				nm_Reset(1, wait)
 				nm_setStatus("Traveling", "Spider")
 				if !nm_ReachBugField(BugRunField)
 					return
-				found:=0
+				found:=0,BugLowHealth:=false
 				Loop 20
 				{
 					spiderBug:=nm_BugBars()
@@ -14094,6 +14367,8 @@ nm_Bugrun(once := false){
 					}
 					Sleep 150
 				}
+				if !found && nm_BugMessages(BugRunField,nm_BugReadNotices(GetRobloxHWND()))>nm_BugMessages(BugRunField,priorNotices)
+					break
 				if (found)
 				{
 					nm_setStatus("Attacking", "Spider")
@@ -14108,9 +14383,11 @@ nm_Bugrun(once := false){
 						return
 				}
 			}
-			LastBugrunSpider:=nowUnix()
-			MacroIniWrite LastBugrunSpider, "settings\nm_config.ini", "Collect", "LastBugrunSpider"
-			fightCleared := nm_RecordBugFight(BugRunField, 1, found ? spiderBug.Length : 0, found && cleared)
+			fightCleared := nm_RecordBugFight(BugRunField, 1, found ? spiderBug.Length : 0, found && cleared,priorNotices,&newKinds)
+			lastCleared:=fightCleared ? BugRunField : ""
+			if fightCleared
+				killed["Spider"]:=true
+			BugrunFinish("Spider",killed.Has("Spider"))
 			if fightCleared && (BugrunSpiderLoot){
 				if(!DisableToolUse)
 					Click "Down"
@@ -14161,9 +14438,10 @@ nm_Bugrun(once := false){
 			if(HiveBees>=5) {
 				;strawberry
 				BugRunField:="strawberry"
+				priorNotices:=nm_BugReadNotices(GetRobloxHWND())
 				success:=0
 				while (not success){
-					if(A_Index>=3)
+					if(A_Index>=3 || (A_Index=2 && nm_BugStayAtField(BugRunField,priorNotices)))
 						break
 					if(not bypass){
 						wait:=min(5000, (50-HiveBees)*1000)
@@ -14175,7 +14453,7 @@ nm_Bugrun(once := false){
 					}
 					bypass:=0
 					;(+) new detection
-					found:=0
+					found:=0,BugLowHealth:=false
 					loop 20
 					{
 						strawBug:=nm_BugBars()
@@ -14200,7 +14478,10 @@ nm_Bugrun(once := false){
 							return
 					}
 				}
-				fightCleared := nm_RecordBugFight(BugRunField, 2, found ? strawBug.Length : 0, found && cleared)
+				fightCleared := nm_RecordBugFight(BugRunField, 2, found ? strawBug.Length : 0, found && cleared,priorNotices,&newKinds)
+				lastCleared:=fightCleared ? BugRunField : ""
+				if fightCleared
+					killed["Ladybugs"]:=true
 				if fightCleared && (BugrunLadybugsLoot){
 					if(!DisableToolUse)
 						Click "Down"
@@ -14228,6 +14509,7 @@ nm_Bugrun(once := false){
 				;mushroom
 				if fightCleared {
 					BugRunField:="mushroom"
+					priorNotices:=nm_BugReadNotices(GetRobloxHWND())
 					success:=0
 					bypass:=1
 					nm_setStatus("Traveling", "Ladybugs (Mushroom)")
@@ -14249,8 +14531,10 @@ nm_Bugrun(once := false){
 				bypass:=0
 			}
 			BugRunField:="mushroom"
+			if !bypass
+				priorNotices:=nm_BugReadNotices(GetRobloxHWND())
 			while (not success){
-				if(A_Index>=3)
+				if(A_Index>=3 || (A_Index=2 && nm_BugStayAtField(BugRunField,priorNotices)))
 					break
 				if(not bypass){
 					wait:=min(5000, (50-HiveBees)*1000)
@@ -14261,7 +14545,7 @@ nm_Bugrun(once := false){
 					SendInput "{" RotLeft " 2}"
 				}
 				bypass:=0
-				found:=0
+				found:=0,BugLowHealth:=false
 				loop 20
 				{
 					mushBug:=nm_BugBars()
@@ -14286,7 +14570,10 @@ nm_Bugrun(once := false){
 						return
 				}
 			}
-			fightCleared := nm_RecordBugFight(BugRunField, 1, found ? mushBug.Length : 0, found && cleared)
+			fightCleared := nm_RecordBugFight(BugRunField, 1, found ? mushBug.Length : 0, found && cleared,priorNotices,&newKinds)
+			lastCleared:=fightCleared ? BugRunField : ""
+			if fightCleared
+				killed["Ladybugs"]:=true
 			if fightCleared && (BugrunLadybugsLoot){
 				if(!DisableToolUse)
 					Click "Down"
@@ -14318,8 +14605,9 @@ nm_Bugrun(once := false){
 			success:=0
 			bypass:=0
 			BugRunField:="clover"
+			priorNotices:=nm_BugReadNotices(GetRobloxHWND())
 			while (not success){
-				if(A_Index>=3)
+				if(A_Index>=3 || (A_Index=2 && nm_BugStayAtField(BugRunField,priorNotices)))
 					break
 				if(not bypass){
 					wait:=min(10000, (50-HiveBees)*1000)
@@ -14330,7 +14618,7 @@ nm_Bugrun(once := false){
 						return
 				}
 				bypass:=0
-				found:=0
+				found:=0,BugLowHealth:=false
 				loop 20
 				{
 					cloverBug:=nm_BugBars()
@@ -14355,12 +14643,16 @@ nm_Bugrun(once := false){
 				}
 
 			}
+			fightCleared := nm_RecordBugFight(BugRunField, 2, found ? cloverBug.Length : 0, found && cleared,priorNotices,&newKinds)
+			lastCleared:=fightCleared ? BugRunField : ""
+			if fightCleared && (newKinds.Has("ladybug"))
+				killed["Ladybugs"]:=true
+			if fightCleared && (newKinds.Has("rhinobeetle"))
+				killed["RhinoBeetles"]:=true
 			;done with ladybugs
 			if dueLadybugs {
-				LastBugrunLadybugs:=nowUnix()
-				MacroIniWrite LastBugrunLadybugs, "settings\nm_config.ini", "Collect", "LastBugrunLadybugs"
+				BugrunFinish("Ladybugs",killed.Has("Ladybugs"))
 			}
-			fightCleared := nm_RecordBugFight(BugRunField, 2, found ? cloverBug.Length : 0, found && cleared)
 			;loot
 			if fightCleared && ((dueLadybugs && BugrunLadybugsLoot) || (dueRhinoBeetles && BugrunRhinoBeetlesLoot)){
 				if(!DisableToolUse)
@@ -14403,6 +14695,7 @@ nm_Bugrun(once := false){
 			if (BugRunField="clover" && fightCleared) {
 				Sleep 5000
 				BugRunField:="blue flower"
+				priorNotices:=nm_BugReadNotices(GetRobloxHWND())
 				nm_setStatus("Traveling", "Rhino Beetles (Blue Flower)")
 				movement :=
 				(
@@ -14417,6 +14710,7 @@ nm_Bugrun(once := false){
 			}
 			else {
 				BugRunField:="blue flower"
+				priorNotices:=nm_BugReadNotices(GetRobloxHWND())
 				wait:=min(5000, (50-HiveBees)*1000)
 				nm_Reset(1,wait)
 				nm_setStatus("Traveling", "Rhino Beetles (Blue Flower)")
@@ -14424,9 +14718,9 @@ nm_Bugrun(once := false){
 					return
 			}
 			while (not success){
-				if(A_Index>=3)
+				if(A_Index>=3 || (A_Index=2 && nm_BugStayAtField(BugRunField,priorNotices)))
 					break
-				found:=0
+				found:=0,BugLowHealth:=false
 				loop 20
 				{
 					blufBug:=nm_BugBars()
@@ -14451,12 +14745,14 @@ nm_Bugrun(once := false){
 						return
 				}
 			}
+			fightCleared := nm_RecordBugFight(BugRunField, 1, found ? blufBug.Length : 0, found && cleared,priorNotices,&newKinds)
+			lastCleared:=fightCleared ? BugRunField : ""
+			if fightCleared
+				killed["RhinoBeetles"]:=true
 			;done with Rhino Beetles if Hive has less than 5 bees
 			if(HiveBees<5){
-				LastBugrunRhinoBeetles:=nowUnix()
-				MacroIniWrite LastBugrunRhinoBeetles, "settings\nm_config.ini", "Collect", "LastBugrunRhinoBeetles"
+				BugrunFinish("RhinoBeetles",killed.Has("RhinoBeetles"))
 			}
-			fightCleared := nm_RecordBugFight(BugRunField, 1, found ? blufBug.Length : 0, found && cleared)
 			;loot
 			if fightCleared && (BugrunRhinoBeetlesLoot){
 				if(!DisableToolUse)
@@ -14477,10 +14773,11 @@ nm_Bugrun(once := false){
 			if(HiveBees>=5) {
 				;bamboo
 				BugRunField:="bamboo"
+				priorNotices:=nm_BugReadNotices(GetRobloxHWND())
 				success:=0
 				bypass:=0
 				while (not success){
-					if(A_Index>=3)
+					if(A_Index>=3 || (A_Index=2 && nm_BugStayAtField(BugRunField,priorNotices)))
 						break
 					if(not bypass){
 						wait:=min(10000, (50-HiveBees)*1000)
@@ -14490,7 +14787,7 @@ nm_Bugrun(once := false){
 							return
 					}
 					bypass:=0
-					found:=0
+					found:=0,BugLowHealth:=false
 					loop 20
 					{
 						bambBug:=nm_BugBars()
@@ -14515,12 +14812,14 @@ nm_Bugrun(once := false){
 							return
 					}
 				}
+				fightCleared := nm_RecordBugFight(BugRunField, 2, found ? bambBug.Length : 0, found && cleared,priorNotices,&newKinds)
+				lastCleared:=fightCleared ? BugRunField : ""
+				if fightCleared
+					killed["RhinoBeetles"]:=true
 				;done with Rhino Beetles if Hive has less than 10 bees
 				if(HiveBees<10){
-					LastBugrunRhinoBeetles:=nowUnix()
-					MacroIniWrite LastBugrunRhinoBeetles, "settings\nm_config.ini", "Collect", "LastBugrunRhinoBeetles"
+					BugrunFinish("RhinoBeetles",killed.Has("RhinoBeetles"))
 				}
-				fightCleared := nm_RecordBugFight(BugRunField, 2, found ? bambBug.Length : 0, found && cleared)
 				;loot
 				if fightCleared && (BugrunRhinoBeetlesLoot){
 					if(!DisableToolUse)
@@ -14585,8 +14884,9 @@ nm_Bugrun(once := false){
 				bypass:=0
 			}
 			BugRunField:="pineapple"
+			priorNotices:=nm_BugReadNotices(GetRobloxHWND())
 			while (not success){
-				if(A_Index>=3)
+				if(A_Index>=3 || (A_Index=2 && nm_BugStayAtField(BugRunField,priorNotices)))
 					break
 				if(not bypass){
 					wait:=24000
@@ -14596,7 +14896,7 @@ nm_Bugrun(once := false){
 						return
 				}
 				bypass:=0
-				found:=0
+				found:=0,BugLowHealth:=false
 				loop 20
 				{
 					pineappleBug:=nm_BugBars()
@@ -14623,17 +14923,20 @@ nm_Bugrun(once := false){
 						return
 				}
 			}
+			fightCleared := nm_RecordBugFight(BugRunField, 2, found ? pineappleBug.Length : 0, found && cleared,priorNotices,&newKinds)
+			lastCleared:=fightCleared ? BugRunField : ""
+			if fightCleared && (newKinds.Has("rhinobeetle"))
+				killed["RhinoBeetles"]:=true
+			if fightCleared && (newKinds.Has("mantis"))
+				killed["Mantis"]:=true
 			;done with Rhino Beetles
 			if dueRhinoBeetles {
-				LastBugrunRhinoBeetles:=nowUnix()
-				MacroIniWrite LastBugrunRhinoBeetles, "settings\nm_config.ini", "Collect", "LastBugrunRhinoBeetles"
+				BugrunFinish("RhinoBeetles",killed.Has("RhinoBeetles"))
 			}
 			;done with Mantis if Hive is smaller than 15 bees
 			if(dueMantis && HiveBees<15){
-				LastBugrunMantis:=nowUnix()
-				MacroIniWrite LastBugrunMantis, "settings\nm_config.ini", "Collect", "LastBugrunMantis"
+				BugrunFinish("Mantis",killed.Has("Mantis"))
 			}
-			fightCleared := nm_RecordBugFight(BugRunField, 2, found ? pineappleBug.Length : 0, found && cleared)
 			;loot
 			if fightCleared && ((dueMantis && BugrunMantisLoot) || (dueRhinoBeetles && BugrunRhinoBeetlesLoot)){
 				if(!DisableToolUse)
@@ -14647,28 +14950,33 @@ nm_Bugrun(once := false){
 	}
 	if nm_NightInterrupt()
 		Return
+	if once && HiveBees<15 {
+		ReturnFromBugrun()
+		return
+	}
 	if(HiveBees>=15) {
 		if !once
 			nm_Mondo()
 		;werewolf
-		if((BugrunWerewolfCheck || QuestWerewolf || RileyAll)  && (nowUnix()-LastBugrunWerewolf)>floor(3630*(1-(MonsterRespawnTime?MonsterRespawnTime:0)*0.01))){ ;60 minutes
+		if((BugrunWerewolfCheck || QuestWerewolf || RileyAll)  && started>=schedule["Werewolf"]){ ;60 minutes
 			loop 1 {
 				if nm_NightInterrupt()
 					return
 				;pumpkin
 				BugRunField:="pumpkin"
+				priorNotices:=nm_BugReadNotices(GetRobloxHWND())
 				success:=0
 				bypass:=0
 				i:=0
 				while (not success){
-					if(A_Index>=3)
+					if(A_Index>=3 || (A_Index=2 && nm_BugStayAtField(BugRunField,priorNotices)))
 						break
 					wait:=17000
 					nm_Reset(1, wait)
 					nm_setStatus("Traveling", "Werewolf (Pumpkin)")
 					if !nm_ReachBugField(BugRunField)
 						return
-					found:=0
+					found:=0,BugLowHealth:=false
 					loop 20
 					{
 						wereBug:=nm_BugBars()
@@ -14693,9 +15001,11 @@ nm_Bugrun(once := false){
 							return
 					}
 				}
-				LastBugrunWerewolf:=nowUnix()
-				MacroIniWrite LastBugrunWerewolf, "settings\nm_config.ini", "Collect", "LastBugrunWerewolf"
-				fightCleared := nm_RecordBugFight(BugRunField, 1, found ? wereBug.Length : 0, found && cleared)
+				fightCleared := nm_RecordBugFight(BugRunField, 1, found ? wereBug.Length : 0, found && cleared,priorNotices,&newKinds)
+				lastCleared:=fightCleared ? BugRunField : ""
+				if fightCleared
+					killed["Werewolf"]:=true
+				BugrunFinish("Werewolf",killed.Has("Werewolf"))
 				if fightCleared && (BugrunWerewolfLoot){
 					if(!DisableToolUse)
 						Click "Down"
@@ -14725,14 +15035,15 @@ nm_Bugrun(once := false){
 		if nm_NightInterrupt()
 			Return
 		;mantis
-		if((BugrunMantisCheck || QuestMantis || BuckoMantis || RileyAll) && (nowUnix()-LastBugrunMantis)>floor(1230*(1-(MonsterRespawnTime?MonsterRespawnTime:0)*0.01))){ ;20 minutes
+		if((BugrunMantisCheck || QuestMantis || BuckoMantis || RileyAll) && started>=schedule["Mantis"]){ ;20 minutes
 			loop 1 {
 				if nm_NightInterrupt()
 					return
 				;pine tree
 				BugRunField:="pine tree"
+				priorNotices:=nm_BugReadNotices(GetRobloxHWND())
 				;walk to pine tree from pumpkin if just killed werewolf
-				if((BugrunWerewolfCheck || QuestWerewolf || RileyAll) && (nowUnix()-LastBugrunWerewolf)>floor(3630*(1-(MonsterRespawnTime?MonsterRespawnTime:0)*0.01))){
+				if(lastCleared="pumpkin"){
 					success:=0
 					bypass:=1
 					nm_setStatus("Traveling", "Mantis (Pine Tree)")
@@ -14743,7 +15054,7 @@ nm_Bugrun(once := false){
 					bypass:=0
 				}
 				while (not success){
-					if(A_Index>=3)
+					if(A_Index>=3 || (A_Index=2 && nm_BugStayAtField(BugRunField,priorNotices)))
 						break
 					if(not bypass){
 						wait:=26000
@@ -14753,7 +15064,7 @@ nm_Bugrun(once := false){
 							return
 					}
 					bypass:=0
-					found:=0
+					found:=0,BugLowHealth:=false
 					loop 20
 					{
 						pineBug:=nm_BugBars()
@@ -14779,9 +15090,11 @@ nm_Bugrun(once := false){
 					}
 				}
 				;done with Mantis
-				LastBugrunMantis:=nowUnix()
-				MacroIniWrite LastBugrunMantis, "settings\nm_config.ini", "Collect", "LastBugrunMantis"
-				fightCleared := nm_RecordBugFight(BugRunField, 2, found ? pineBug.Length : 0, found && cleared)
+				fightCleared := nm_RecordBugFight(BugRunField, 2, found ? pineBug.Length : 0, found && cleared,priorNotices,&newKinds)
+				lastCleared:=fightCleared ? BugRunField : ""
+				if fightCleared
+					killed["Mantis"]:=true
+				BugrunFinish("Mantis",killed.Has("Mantis"))
 				;loot
 				if fightCleared && (BugrunMantisLoot){
 					if(!DisableToolUse)
@@ -14818,14 +15131,15 @@ nm_Bugrun(once := false){
 		if nm_NightInterrupt()
 			return
 		;scorpions
-		if((BugrunScorpionsCheck || QuestScorpions || RileyScorpions || RileyAll)  && (nowUnix()-LastBugrunScorpions)>floor(1230*(1-(MonsterRespawnTime?MonsterRespawnTime:0)*0.01))){ ;20 minutes
+		if((BugrunScorpionsCheck || QuestScorpions || RileyScorpions || RileyAll)  && started>=schedule["Scorpions"]){ ;20 minutes
 			loop 1 {
 				if nm_NightInterrupt()
 					return
 				;rose
 				BugRunField:="rose"
+				priorNotices:=nm_BugReadNotices(GetRobloxHWND())
 				;walk to rose from pine tree if just killed mantis
-				if((BugrunMantisCheck || QuestMantis || BuckoMantis || RileyAll) && (nowUnix()-LastBugrunMantis)>floor(1230*(1-(MonsterRespawnTime?MonsterRespawnTime:0)*0.01)) && MoveMethod="walk"){
+				if(lastCleared="pine tree" && MoveMethod="walk"){
 					success:=0
 					bypass:=1
 					nm_setStatus("Traveling", "Scorpions (Rose)")
@@ -14844,7 +15158,7 @@ nm_Bugrun(once := false){
 				}
 				i:=0
 				while (not success){
-					if(A_Index>=3)
+					if(A_Index>=3 || (A_Index=2 && nm_BugStayAtField(BugRunField,priorNotices)))
 						break
 					if(not bypass){
 						wait:=20000
@@ -14856,7 +15170,7 @@ nm_Bugrun(once := false){
 						nm_Move(1500*MoveSpeedFactor, RightKey)
 					}
 					bypass:=0
-					found:=0
+					found:=0,BugLowHealth:=false
 					loop 20
 					{
 						roseBug:=nm_BugBars()
@@ -14883,9 +15197,11 @@ nm_Bugrun(once := false){
 					}
 				}
 				;done with Scorpions
-				LastBugrunScorpions:=nowUnix()
-				MacroIniWrite LastBugrunScorpions, "settings\nm_config.ini", "Collect", "LastBugrunScorpions"
-				fightCleared := nm_RecordBugFight(BugRunField, 2, found ? roseBug.Length : 0, found && cleared)
+				fightCleared := nm_RecordBugFight(BugRunField, 2, found ? roseBug.Length : 0, found && cleared,priorNotices,&newKinds)
+				lastCleared:=fightCleared ? BugRunField : ""
+				if fightCleared
+					killed["Scorpions"]:=true
+				BugrunFinish("Scorpions",killed.Has("Scorpions"))
 				;loot
 				if fightCleared && (BugrunScorpionsLoot){
 					if(!DisableToolUse)
@@ -14918,8 +15234,10 @@ nm_Bugrun(once := false){
 		}
 		if nm_NightInterrupt()
 			return
-		if once
+		if once {
+			ReturnFromBugrun()
 			return
+		}
 		;tunnel bear
 		if((TunnelBearCheck)  && (nowUnix()-LastTunnelBear)>BossRespawnSeconds(172800,MonsterRespawnTime)){ ;48 hours
 			loop 2 {
@@ -16055,6 +16373,7 @@ nm_Mondo(){
 	}
 }
 nm_GoGather(){
+	goalChoice:=0, returnedHome:=false
 	global BloomTargetColor, PolarQuest, BuckoQuest, RileyQuest, QuestGatherFieldSlot, RotUp, RotDown
 	BloomTargetColor := false
 	global youDied
@@ -16283,6 +16602,18 @@ nm_GoGather(){
 				}
 			}
 		}
+		selectedSlot:=nm_SelectFieldSlot()
+		goalChoice:=GoalStartRound()
+		if goalChoice {
+			GoalSetField(goalChoice)
+			break
+		}
+		if !selectedSlot {
+			if state!="Waiting" || objective!="채집할 밭을 추가해 주세요"
+				nm_setStatus("Waiting","채집할 밭을 추가해 주세요")
+			Sleep 1000
+			return
+		}
 		FieldName:=FieldName%CurrentFieldNum%
 		FieldPattern:=FieldPattern%CurrentFieldNum%
 		FieldPatternSize:=FieldPatternSize%CurrentFieldNum%
@@ -16299,11 +16630,15 @@ nm_GoGather(){
 		FieldRotateTimes:=FieldRotateTimes%CurrentFieldNum%
 		FieldDriftCheck:=FieldDriftCheck%CurrentFieldNum%
 	}
+	if !paths["gtf"].Has(StrReplace(FieldName," ")) {
+		nm_setStatus("Warning","채집할 밭을 확인할 수 없습니다")
+		return
+	}
 	if IsFieldTrackingPattern(FieldPattern) && GetRobloxClientPos() {
 		reason := ""
 		if !NewWalk || FieldSprinklerLoc != "Center" || FieldRotateDirection != "None" || FieldPatternShift
 			reason := "requires move speed correction, Center, no camera rotation and Shift Lock off"
-		else if !TokenProfile(FieldName, windowWidth, windowHeight)
+		else if !AutoFieldSupported(FieldName,windowWidth,windowHeight) && !TokenProfile(FieldName, windowWidth, windowHeight)
 			reason := "missing or invalid calibration for " windowWidth "x" windowHeight
 		if reason != "" {
 			requestedPattern := FieldPattern
@@ -16400,13 +16735,46 @@ nm_GoGather(){
 	} else {
 		nm_Reset(1,BloomTargetColor = "Green" ? 24000 : 2000)
 	}
+	nm_ObserveGatherBugs(FieldName,true)
 	nm_setStatus("Traveling", FieldName)
-	;go to field
-	if !nm_gotoField(FieldName) {
+	; Bees collect during travel, before the landing has been verified.
+	protectBag:=FieldReturnType="Walk" && (IsFieldTrackingPattern(FieldPattern) || goalChoice)
+	if protectBag
+		nm_GatherBagPending(true)
+	if !nm_gotoField(FieldName,true,goalChoice && goalChoice.walk,&retriedOnFoot,protectBag) {
+		GoalFinishRound(goalChoice,false,"travel failed")
 		nm_setStatus("Warning", FieldName " - 이동 경로 실행 실패, 벌집에서 재시도")
 		HiveConfirmed := 0
 		return
 	}
+	if goalChoice
+		goalChoice.retried:=retriedOnFoot
+	if FieldName="Coconut" && IsFieldTrackingPattern(FieldPattern) && nm_CoconutOccupied(true) {
+		nm_setStatus("Detected","Coconut - boss active, returning to hive")
+		safeHome:=nm_walkFrom(FieldName) && nm_findHiveSlot(false,true)
+		if safeHome
+			safeHome:=nm_PollenResetGuard()
+		GoalFinishRound(goalChoice,safeHome,"boss active")
+		if !safeHome || (FieldName2="None" && FieldName3="None")
+			stop()
+		else
+			nm_currentFieldDown()
+		return
+	}
+	if IsFieldTrackingPattern(FieldPattern) && !TokenProfile(FieldName,windowWidth,windowHeight) {
+		Sleep 500
+		landingHwnd:=GetRobloxHWND()
+		landing := AutoFieldLanding(landingHwnd,FieldName,&landingDetails)
+		if !landing {
+			nm_setStatus("Warning", FieldName " - field surface not confirmed, skipping sprinkler and movement")
+			GoalFinishRound(goalChoice,false,"travel failed")
+			try DesktopRecord("Field check: " landingDetails,true)
+			HiveConfirmed := 0
+			return
+		}
+		nm_setStatus("Detected",FieldName " - field surface confirmed")
+	}
+	nm_ObserveGatherBugs(FieldName)
 	nm_autoFieldBoost(FieldName)
 	nm_fieldBoostGlitter()
 	nm_PlanterTimeUpdate(FieldName)
@@ -16512,10 +16880,14 @@ nm_GoGather(){
 					break
 			}
 			if (Mod(A_Index, 20) = 1) { ; every 1s
+				if FieldName="Coconut" && IsFieldTrackingPattern(gatherPattern) && nm_CoconutOccupied() {
+					interruptReason:="boss active"
+					break
+				}
 				;full backpack
-				; Stump's persistent worker keeps F14 down across scans. Return control
+				; The tracking worker keeps F14 down across scans. Return control
 				; to the outer timer so it can also apply the configured boost extensions.
-				if IsStumpHomePattern(gatherPattern, FieldName)
+				if IsFieldTrackingPattern(gatherPattern)
 					&& SessionGatherTime-gatherBaseline+MacroActivityElapsed(GatherStartTime, nowUnix()) >= FieldUntilMins*60
 					&& A_Index > 1
 					break
@@ -16670,9 +17042,28 @@ nm_GoGather(){
 			if !returned {
 				HiveConfirmed := 0
 				nm_setStatus("Warning", FieldName " - 벌집 복귀 경로 실행 실패")
-			} else if !nm_findHiveSlot()
+			} else if !(returnedHome:=nm_findHiveSlot(false,FieldName="Sunflower" || IsFieldTrackingPattern(FieldPattern))) {
 				try DesktopRecord("Warning: 벌집 복귀 확인 실패", true)
+				if IsFieldTrackingPattern(FieldPattern) && !TokenProfile(FieldName,windowWidth,windowHeight) {
+					snapshot := ReadActivityHud(hwnd,GetYOffset(hwnd))
+					if (snapshot && snapshot.pollen>0) || BackpackPercentFiltered>0 {
+						nm_setStatus("Warning",FieldName " - pollen remaining after failed auto-calibrated return; stopping before reset")
+						stop()
+						return
+					}
+				}
+			}
 		} ;reset back otherwise
+	}
+	if returnedHome && !nm_PollenResetGuard() {
+		nm_setStatus("Warning","Hive reached but empty backpack not confirmed. Stopping before reset.")
+		stop()
+		return
+	}
+	if goalChoice {
+		skipReason:=interruptReason!="" && !InStr(interruptReason,"Backpack exceeds") ? interruptReason
+			: gatherPattern!=goalChoice.pattern ? "pattern changed" : GatherFieldBoosted ? "field boost" : ""
+		GoalFinishRound(goalChoice,returnedHome,skipReason)
 	}
 	nm_currentFieldDown()
 	utc_min := FormatTime(A_NowUTC, "m")
@@ -16723,19 +17114,15 @@ nm_gather(pattern, index, patternsize:="M", reps:=1, facingcorner:=0){
 		: 1 ; medium (default)
 
 	DetectHiddenWindows 1
-	stumpHome := IsStumpHomePattern(pattern, FieldName)
+	tracking:=IsFieldTrackingPattern(pattern)
 	workerAlive := currentWalk.pid && (IsFieldTrackingPattern(pattern)
 		? ProcessExist(currentWalk.pid) : WinExist("ahk_class AutoHotkey ahk_pid " currentWalk.pid))
-	if (index > 1 && stumpHome && workerAlive) {
-		DetectHiddenWindows 0
-		return
-	}
-	if (index > 1 && IsFieldTrackingPattern(pattern) && !workerAlive) {
+	if index>1 && tracking {
 		DetectHiddenWindows 0
 		return
 	}
 	if (index = 1 || !workerAlive)
-		nm_createWalk(stumpHome ? "TokenGatherStump()" : (IsSet(BloomTargetColor) && BloomTargetColor && pattern = "CornerXSnake"
+		nm_createWalk(tracking ? patterns[pattern] : (IsSet(BloomTargetColor) && BloomTargetColor && pattern = "CornerXSnake"
 			? StrReplace(patterns[pattern],"Walk(","BloomLeg(")
 			: IsSet(BloomTargetColor) && BloomTargetColor && pattern = "Stationary" ? "BloomPatrol()" : patterns[pattern]), "pattern",
 			(
@@ -16780,7 +17167,7 @@ nm_gather(pattern, index, patternsize:="M", reps:=1, facingcorner:=0){
 	DetectHiddenWindows 0
 
 	if (KeyWait("F14", "D T5 L") = 0) { ; wait for pattern start
-		if stumpHome
+		if tracking
 			nm_setStatus("Gather", FieldName " - tracking worker did not signal start within 5 seconds")
 		nm_endWalk()
 	}
@@ -16853,7 +17240,7 @@ nm_createWalk(movement, name:="", vars:="") ; this function generates the 'walk'
 	#Include "Roblox.ahk"
 	'
 	)
-	. ((name = "pattern" && (InStr(movement, "TokenGatherCycle(") = 1 || movement = "TokenGatherStump()" || InStr(movement,"BloomLeg(") || movement = "BloomPatrol()"))
+	. ((name = "pattern" && (InStr(movement, "TokenGatherLoop(") = 1 || InStr(movement,"BloomLeg(") || movement = "BloomPatrol()"))
 		? "`n#Include `"TokenGather.ahk`"`n#Include `"BloomGather.ahk`"`nOnError(TokenWorkerError)`nOnExit(TokenWorkerExit)`n" : "")
 
 	; #Include Walk.ahk performs most of the initialisation, i.e. creating bitmaps and storing the necessary functions
@@ -19166,6 +19553,61 @@ nm_Feed(food){
 	;close inventory
 	nm_OpenMenu()
 }
+nm_ObserveGatherBugs(field,begin:=false) {
+	global TotalBugKills,SessionBugKills,youDied
+	static previous:="", started:=0, prior:="",seen:=Map(),busy:=false
+	static fields:=Map("mushroom",["Ladybugs",1],"strawberry",["Ladybugs",2],
+		"clover",["Ladybugs",1,"RhinoBeetles",1],"blue flower",["RhinoBeetles",1],
+		"bamboo",["RhinoBeetles",2],"spider",["Spider",1],"pine tree",["Mantis",2],
+		"pineapple",["RhinoBeetles",1,"Mantis",1],"rose",["Scorpions",2],
+		"pumpkin",["Werewolf",1],"cactus",["Werewolf",1])
+	static samples:=Map("Ladybugs","mushroom","RhinoBeetles","blue flower",
+		"Spider","spider","Werewolf","pumpkin","Mantis","pine tree","Scorpions","rose")
+	field:=StrLower(field)
+	if !fields.Has(field) || busy
+		return
+	if !begin && (previous!=field || (started && A_TickCount-started>45000) || youDied)
+		return
+	hwnd:=GetRobloxHWND()
+	if !hwnd || !WinActive("ahk_id " hwnd)
+		return
+	busy:=true
+	try {
+		if begin {
+			previous:=field,started:=0,seen:=Map()
+			prior:=nm_BugReadNotices(hwnd)
+			return
+		}
+		if !started
+			started:=A_TickCount
+		list:=fields[field],total:=0,pending:=false
+		loop list.Length//2 {
+			i:=A_Index*2
+			pending:=pending || seen.Get(list[i-1],0)<list[i]
+		}
+		if !pending
+			return
+		text:=nm_BugReadNotices(hwnd)
+		if youDied || !WinActive("ahk_id " hwnd)
+			return
+		loop list.Length//2 {
+			i:=A_Index*2,kind:=list[i-1],sample:=samples[kind]
+			count:=Min(list[i],nm_BugMessages(sample,text)-nm_BugMessages(sample,prior))
+			delta:=count-seen.Get(kind,0)
+			if delta<=0
+				continue
+			seen[kind]:=count,total+=delta
+			BugrunFinish(kind,true)
+			try DesktopRecord("Gather: " field " - " kind " +" delta,true)
+		}
+		if total {
+			TotalBugKills+=total,SessionBugKills+=total
+			PostSubmacroMessage("StatMonitor",0x5555,3,total)
+			MacroIniUpdate("settings\nm_config.ini","Status",Map("TotalBugKills",TotalBugKills,"SessionBugKills",SessionBugKills))
+		}
+	} finally busy:=false
+}
+
 nm_bugDeathCheck(){
 	global objective, TotalBugKills, SessionBugKills, LastBugrunLadybugs, LastBugrunRhinoBeetles, LastBugrunSpider, LastBugrunMantis, LastBugrunScorpions, LastBugrunWerewolf, BugDeathCheckLockout, BugrunLadybugsCheck, BugrunRhinoBeetlesCheck, BugrunMantisCheck, BugrunWerewolfCheck
 	if(BugDeathCheckLockout && (nowUnix() - BugDeathCheckLockout)>20)
@@ -19305,13 +19747,14 @@ nm_bugDeathCheck(){
 ; PATH FUNCTIONS
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 nm_createPath(path) => nm_createWalk(path, , nm_PathVars())
-nm_PathVars(routeMethod := ""){
+nm_PathVars(routeMethod := "",supervised:=false){
 	if routeMethod = ""
 		routeMethod := MoveMethod
 	return
 	(
 	'
 	HiveSlot:=' HiveSlot '
+	RouteSupervised:=' (supervised ? 1 : 0) '
 	MoveMethod:="' routeMethod '"
 	HiveBees:=' HiveBees '
 	KeyDelay:=' KeyDelay '
@@ -19380,6 +19823,8 @@ nm_PathVars(routeMethod := ""){
 
 			if (success = 0)
 			{
+				if RouteSupervised
+					ExitApp 31
 				nm_Reset()
 				nm_gotoRamp()
 			}
@@ -19462,13 +19907,40 @@ nm_PathVars(routeMethod := ""){
 	'
 	)
 }
-nm_gotoField(location){
-	global HiveConfirmed:=0
+nm_gotoField(location,supervised:=false,walkFirst:=false,&retriedOnFoot?,protectBag:=false){
+	global HiveConfirmed,MoveMethod,paths
+	HiveConfirmed:=0
 	path := paths["gtf"][StrReplace(location, " ")]
-
 	nm_setShiftLock(0)
-
-	return nm_RunFieldPath(path)
+	retriedOnFoot:=false
+	if walkFirst && MoveMethod="Cannon" && InStr(path,"nm_gotocannon(") && InStr(path,"else") {
+		nm_setStatus("Traveling",location " - Walk")
+		return nm_RunFieldPath(path,"Walk",supervised)
+	}
+	if nm_RunFieldPath(path,"",supervised)
+		return true
+	if !supervised || MoveMethod!="Cannon" || !InStr(path,"nm_gotocannon(") || !InStr(path,"else")
+		return false
+	hwnd:=GetRobloxHWND()
+	if !hwnd || !WinActive("ahk_id " hwnd)
+		return false
+	offset:=GetYOffset(hwnd)
+	if !ConfirmEmptyBackpack(hwnd,offset,ReadActivityHud(hwnd,offset)) {
+		nm_setStatus("Warning",location " - cannot confirm empty backpack before walking retry")
+		stop()
+		return false
+	}
+	nm_setStatus("Traveling", location " - 대포 경로 중단, 도보로 재시도")
+	nm_Reset(1,0)
+	if !HiveConfirmed || !WinActive("ahk_id " hwnd)
+		return false
+	nm_setStatus("Traveling",location " - Walk")
+	nm_setShiftLock(0)
+	HiveConfirmed:=0
+	retriedOnFoot:=true
+	if protectBag
+		nm_GatherBagPending(true)
+	return nm_RunFieldPath(path,"Walk",true)
 }
 nm_BluePortalReturn(path) {
 	global RotRight, SC_E
@@ -19526,20 +19998,48 @@ nm_walkFrom(field){
 	nm_setStatus("Traveling", "Hive")
 	if field = "Blue Flower" || field = "Bamboo"
 		return nm_BluePortalReturn(path)
+	if field = "Dandelion" {
+		if !nm_RunFieldPath(path)
+			return false
+		; A fast return can cross the ramp and end up behind the shop.
+		loop 2 {
+			Sleep 150
+			if !WinActive("ahk_id " GetRobloxHWND()) || !GetRobloxClientPos()
+				return false
+			img:=Gdip_BitmapFromScreen(windowX "|" windowY "|" windowWidth "|" windowHeight)
+			if !img
+				return false
+			try pastRamp:=HivePortalSideView(img)
+			finally Gdip_DisposeImage(img)
+			if !pastRamp
+				return true
+		}
+		exitLeg:=StrSplit(paths["wf"]["blueflower"],"; going to hive")
+		if exitLeg.Length!=2
+			return false
+		nm_setStatus("Traveling","Hive - recovering from portal exit")
+		return nm_RunFieldPath(exitLeg[2])
+	}
 	; The bundled ground route ends directly on pad 3. The glider route
 	; can miss the Blue Cannon and drop into Rose before reaching the hive.
 	if field = "Pine Tree" && HiveSlot = 3
 		return nm_RunFieldPath(path, "Walk")
 	return nm_RunFieldPath(path)
 }
-nm_RunFieldPath(path, routeMethod := "") {
+nm_RunFieldPath(path, routeMethod := "",supervised:=false) {
 	global currentWalk
-	if !nm_createWalk(path, , nm_PathVars(routeMethod))
+	if !nm_createWalk(path, , nm_PathVars(routeMethod,supervised))
 		return false
 	try {
 		if !KeyWait("F14", "D T5 L")
 			return false
-		return KeyWait("F14", "T120 L") && currentWalk.pid && ProcessExist(currentWalk.pid)
+		if !KeyWait("F14", "T120 L") || !currentWalk.pid
+			return false
+		; ExitFunc releases F14 before the process exits. A completed
+		; route remains alive on its hotkeys until the supervisor closes it.
+		if supervised && !ProcessWaitClose(currentWalk.pid,.15)
+			return false
+		return !!ProcessExist(currentWalk.pid)
 	} finally nm_endWalk()
 }
 nm_gotoPlanter(location, waitEnd := 1){
@@ -20826,32 +21326,7 @@ nm_planterSS(){
 
 mp_PlantPlanter(PlanterIndex) {
 	Global
-	Local CycleIndex, MFieldName, MPlanterName, planterPos, pBMScreen, imgPos, field, k, v, hwnd
-	Static MHarvestIntervalValue := Map("30 mins", 0.5
-		, "1 hour", 1
-		, "2 hours", 2
-		, "3 hours", 3
-		, "4 hours", 4
-		, "5 hours", 5
-		, "6 hours", 6)
-	, MFieldNectars := Map("Dandelion", "Comforting"
-		, "Bamboo", "Comforting"
-		, "Pine Tree", "Comforting"
-		, "Coconut", "Refreshing"
-		, "Strawberry", "Refreshing"
-		, "Blue Flower", "Refreshing"
-		, "Pineapple", "Satisfying"
-		, "Sunflower", "Satisfying"
-		, "Pumpkin", "Satisfying"
-		, "Stump", "Motivating"
-		, "Spider", "Motivating"
-		, "Mushroom", "Motivating"
-		, "Rose", "Motivating"
-		, "Pepper", "Invigorating"
-		, "Mountain Top", "Invigorating"
-		, "Clover", "Invigorating"
-		, "Cactus", "Invigorating")
-
+	Local CycleIndex, MFieldName, MPlanterName, planterPos, pBMScreen, imgPos, hwnd, growth
 	nm_updateAction("Planters")
 
 	Loop MSlot%PlanterIndex%MaxCycle {
@@ -20884,8 +21359,15 @@ mp_PlantPlanter(PlanterIndex) {
 		return 0
 	if (planterPos = 0) ; planter not in inventory
 	{
-		nm_setStatus("Missing", MPlanterName)
-		return 0
+		nm_OpenMenu()
+		Sleep 250
+		growth:=nm_ExistingPlanterGrowth(MPlanterName)
+		if !growth {
+			nm_setStatus("Missing", MPlanterName)
+			return 0
+		}
+		nm_setStatus("Detected", MPlanterName " · " MFieldName " · " Round(growth*100,1) "%")
+		return mp_RecordPlanter(PlanterIndex,CycleIndex,MPlanterName,MFieldName,growth)
 	}
 	else
 		MouseMove windowX+planterPos[1], windowY+planterPos[2]
@@ -20978,6 +21460,56 @@ mp_PlantPlanter(PlanterIndex) {
 		}
 	}
 
+	return mp_RecordPlanter(PlanterIndex,CycleIndex,MPlanterName,MFieldName)
+}
+
+; Recover only the configured manual slot. The harvest prompt establishes
+; ownership. Two matching readings protect against nearby players' bars.
+nm_ExistingPlanterGrowth(expected) {
+	hwnd:=GetRobloxHWND()
+	if !hwnd || !WinActive("ahk_id " hwnd)
+		return 0
+	offset:=GetYOffset(hwnd), previous:=0
+	loop 3 {
+		if !nm_PlanterPrompt(hwnd,expected,offset)
+			return 0
+		value:=nm_PlanterDetection(expected)
+		if value>0 && value<=1 && previous>0 && Abs(previous-value)<=.015
+			return Min(previous,value)
+		previous:=value
+		Sleep 180
+	}
+	return 0
+}
+
+mp_RecordPlanter(PlanterIndex,CycleIndex,MPlanterName,MFieldName,growth:=0) {
+	Global
+	Local field,k,v
+	Static MHarvestIntervalValue := Map("30 mins", 0.5
+		, "1 hour", 1
+		, "2 hours", 2
+		, "3 hours", 3
+		, "4 hours", 4
+		, "5 hours", 5
+		, "6 hours", 6)
+	, MFieldNectars := Map("Dandelion", "Comforting"
+		, "Bamboo", "Comforting"
+		, "Pine Tree", "Comforting"
+		, "Coconut", "Refreshing"
+		, "Strawberry", "Refreshing"
+		, "Blue Flower", "Refreshing"
+		, "Pineapple", "Satisfying"
+		, "Sunflower", "Satisfying"
+		, "Pumpkin", "Satisfying"
+		, "Stump", "Motivating"
+		, "Spider", "Motivating"
+		, "Mushroom", "Motivating"
+		, "Rose", "Motivating"
+		, "Pepper", "Invigorating"
+		, "Mountain Top", "Invigorating"
+		, "Clover", "Invigorating"
+		, "Cactus", "Invigorating")
+
 	PlanterName%PlanterIndex% := MPlanterName
 	PlanterField%PlanterIndex% := MFieldName
 	PlanterNectar%PlanterIndex% := MFieldNectars[StrTitle(MFieldName)]
@@ -20987,7 +21519,7 @@ mp_PlantPlanter(PlanterIndex) {
 		field := StrReplace(PlanterField%PlanterIndex%, " ")
 		for k,v in %field%Planters {
 			if (v[1] = PlanterName%PlanterIndex%) {
-				PlanterHarvestTime%PlanterIndex% := nowUnix() + Round(v[4] * 3600)
+				PlanterHarvestTime%PlanterIndex% := nowUnix() + Round((1-growth) * v[4] * 3600)
 				break
 			}
 		}
@@ -21006,7 +21538,7 @@ mp_PlantPlanter(PlanterIndex) {
 	MacroIniWrite PlanterHarvestFull%PlanterIndex%, "settings\nm_config.ini", "Planters", "PlanterHarvestFull" PlanterIndex
 	MacroIniWrite PlanterHarvestTime%PlanterIndex%, "settings\nm_config.ini", "Planters", "PlanterHarvestTime" PlanterIndex
 
-	If (nowUnix() - LastGlitter >= 900 && PlanterGlitterC%PlanterIndex% && !PlanterGlitter%PlanterIndex%)
+	If (!growth && nowUnix() - LastGlitter >= 900 && PlanterGlitterC%PlanterIndex% && !PlanterGlitter%PlanterIndex%)
 		mp_UseGlitter(PlanterIndex, 1)
 
 	return 1
@@ -21266,7 +21798,9 @@ Background(){
 		nm_hotbar()
 	}
 	;bug death check
-	if(state="Gathering" || state="Searching" || (nm_NightInterrupt() && state="Attacking"))
+	if state="Gathering"
+		nm_ObserveGatherBugs(FieldName)
+	else if state="Searching" || (nm_NightInterrupt() && state="Attacking")
 		nm_bugDeathCheck()
 	;stats
 	nm_setStats()
@@ -21288,6 +21822,9 @@ start(args*){
 	nm_LockTabs()
 	MainGui["StartButton"].Enabled := 0
 	Hotkey StartHotkey, "Off"
+	; A fresh start permits a reset regardless of the previous backpack.
+	; Pause/resume keeps the current trip's protection.
+	nm_GatherBagPending(false)
 	nm_setStatus("Begin", "Macro")
 
 	;//todo: make startup errors an array
@@ -21487,7 +22024,7 @@ start(args*){
 	global GatherFieldBoosted:=0
 	global GatherFieldBoostedStart:=nowUnix()-3600
 	global ConvertGatherFlag:=0
-	CurrentField := MainGui["CurrentField"].Text
+	nm_SelectFieldSlot()
 	;set ActiveHotkeys[]
 	global ActiveHotkeys:=[]
 	;set hotbar values for actions handled by nm_hotbar()
@@ -21589,6 +22126,11 @@ stop(*){
 	nm_endWalk()
 	sendinput "{" FwdKey " up}{" BackKey " up}{" LeftKey " up}{" RightKey " up}{" SC_Space " up}"
 	Click "Up"
+	try GoalRestoreViewport()
+	if IsSet(GoalInventoryWindow) && GoalInventoryWindow && WinActive("ahk_id " GoalInventoryWindow) {
+		GoalInventoryWindow:=0
+		try nm_OpenMenu()
+	}
 	if MacroState {
 		tick := nowUnix()
 		runtime := MacroActivityElapsed(MacroStartTime, tick)

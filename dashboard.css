@@ -628,3 +628,12 @@ html[data-theme=light] body.desktop .actions #update-badge{background:#fff3cd;co
  body.desktop .actions:has(#update-badge:not([hidden])) #save-state{display:none}
  body.desktop .actions #update-badge{font-size:11px;padding:3px 6px}
 }
+
+.desktop #goals{padding:0 16px}
+.desktop #goals summary{cursor:pointer;font-weight:660;padding:11px 0}
+.desktop #goals summary span{margin-left:10px;color:var(--muted);font-weight:500;font-size:12px}
+.desktop #goals .inputs{grid-template-columns:1fr 1fr 1fr;padding:2px 0 15px;align-items:end}
+.desktop #goals .goal-auto{display:flex;gap:9px;min-height:34px;align-items:center}
+.desktop #goals p{padding-bottom:12px;font-size:13px;color:var(--muted);overflow-wrap:anywhere}
+.desktop #goals #goal-progress{color:var(--ink)}
+@media(max-width:750px){.desktop #goals .inputs{grid-template-columns:1fr 1fr}}

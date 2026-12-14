@@ -1,10 +1,14 @@
 #Include "FieldCoverage.ahk"
 #Include "TokenProfile.ahk"
 #Include "HuntTelemetry.ahk"
+#Include "AutoField.ahk"
+#Include "FieldOverlay.ahk"
 
-TokenGatherStump() {
+; Keep the tracking worker alive between visual scans. F14 denotes
+; the whole tracking session, not a single short frame.
+TokenGatherLoop(mode) {
 	Loop
-		TokenGatherCycle()
+		TokenGatherCycle(mode)
 }
 
 TokenGatherCycle(mode := "Token") {
@@ -19,7 +23,7 @@ TokenGatherCycle(mode := "Token") {
 	static recentAttempts := [], blockedSince := 0, returnRequested := false, returnAttempt := 0, retryAt := 0
 	static coverage := 0, tracks := [], sightings := 0, nextVerify := 0
 	static profile := 0, profileField := ""
-	static telemetry := 0
+	static telemetry := 0, overlay:=0, overlayChecked:=false
 	static captureNoRoute := IniRead(TokenRoot() "\settings\nm_config.ini", "Status", "DebugLogEnabled", "0") = "1"
 	static noRouteSince := 0
 	static returningHome := false, stumpPendingReference := 0
@@ -29,9 +33,10 @@ TokenGatherCycle(mode := "Token") {
 	static pickupCheck := 0
 	static recentFloor := 0, potReference := 0, potPending := 0
 	static returnWaitStart := 0
+	static lastFix:=0, nextRecovery:=0, backedOff:=false, initialLimits:=0, nextWiden:=0
 	wholeField := mode != "Token"
 	stumpHome := IsStumpHomePattern(mode, FieldName)
-	if (mode = "Hunt" || mode = "Token") && !telemetry
+	if !telemetry
 		telemetry := HuntTelemetry(TokenRoot(),FieldName)
 	if returnRequested {
 		Sleep 350
@@ -45,11 +50,33 @@ TokenGatherCycle(mode := "Token") {
 		return
 	}
 	GetRobloxClientPos(hwnd)
-	if !profile || profileField != FieldName || profile.width != windowWidth || profile.height != windowHeight
-		profile := TokenProfile(FieldName, windowWidth, windowHeight), profileField := FieldName
-	if !profile {
-		TokenGatherNote("No matching calibration for " FieldName " at " windowWidth "x" windowHeight ".")
+	if profile && (profileField != FieldName || profile.width != windowWidth || profile.height != windowHeight) {
+		TokenGatherNote("Viewport or field changed. Releasing tracking worker.")
 		ExitApp
+	}
+	if !profile {
+		profileField:=FieldName
+		profile:=TokenProfile(FieldName, windowWidth, windowHeight)
+		if !profile {
+			profile:=AutoFieldAcquire(hwnd,FieldName,&details)
+			if !profile {
+				if telemetry
+					telemetry.Update("waiting",position)
+				TokenGatherTrace(FieldName " auto calibration pending: " details,"auto-wait",3000)
+				Sleep 450
+				return
+			}
+			TokenGatherTrace(Format("{} auto calibrated: {:d}x{:d} bounds {:.2f}/{:.2f}/{:.2f}/{:.2f} · {}",FieldName,windowWidth,windowHeight,
+				profile.left,profile.right,profile.back,profile.front,details),"auto-ready",0)
+		}
+	}
+	if !overlayChecked {
+		overlayChecked:=true
+		if IniRead(TokenRoot() "\settings\nm_config.ini","Settings","TokenOverlay","0")="1" {
+			try overlay:=FieldOverlay(hwnd,profile)
+			catch
+				TokenGatherTrace("Overlay unavailable","overlay-error",0)
+		}
 	}
 	radius := wholeField ? Sqrt(Max(Abs(profile.left),Abs(profile.right))**2+Max(Abs(profile.back),Abs(profile.front))**2)+1 : Min(3.75, size*2.75)
 	if stumpHome
@@ -59,9 +86,9 @@ TokenGatherCycle(mode := "Token") {
 		poseTrusted := false
 		referenceFailure := ""
 		grid := 0
-		keepFrame := mode = "Hunt" && telemetry && telemetry.captureLoss
+		keepFrame := wholeField && telemetry && telemetry.captureLoss
 		if !anchor && !movementUncertain {
-			anchor := TokenCreateAnchor(hwnd, profile, position)
+			anchor := TokenCreateAnchor(hwnd, profile, position, stumpHome)
 			if wholeField && anchor && anchor.HasOwnProp("ground") {
 				Sleep 85
 				grid := TokenSceneGrid(hwnd,profile,keepFrame)
@@ -251,6 +278,59 @@ TokenGatherCycle(mode := "Token") {
 		nextReferenceCheck := A_TickCount+(stumpHome && returningHome ? 180 : referenceVisible ? (wholeField ? 350 : 700) : 450)
 	}
 	margin := 0.12 + Sqrt(variance)
+	if wholeField && !stumpHome && profile.HasOwnProp("automatic") && anchor && !movementUncertain {
+		if !initialLimits
+			initialLimits:=profile.Clone()
+		if referenceVisible && poseTrusted
+			lastFix:=position.Clone(),backedOff:=false
+		narrow:=A_TickCount>=nextWiden && AutoFieldArea(profile)<.55*AutoFieldArea(initialLimits)
+		lost:=!referenceVisible && lastFix && (margin>=.78 || (position[1]-lastFix[1])**2+(position[2]-lastFix[2])**2>=3.1**2)
+		if lastFix && A_TickCount>=nextRecovery && (lost || narrow) {
+			if A_TickCount-movementEnded<100
+				Sleep Max(1,100-(A_TickCount-movementEnded))
+			nextRecovery:=A_TickCount+1800
+			nextWiden:=A_TickCount+4800
+			fresh:=AutoFieldAcquire(hwnd,FieldName,&why,initialLimits)
+			; Intersect with the original landing, not the previous clipped
+			; view. Otherwise successive camera occlusions collapse the route.
+			bounds:=AutoFieldRecoveryBounds(initialLimits,fresh,position)
+			if !lost && (!bounds || AutoFieldArea(bounds)<1.25*AutoFieldArea(profile))
+				return
+			if bounds {
+				; A local view proves usable floor, not the absolute coordinates.
+				; Keep the original coordinate system and stay within the initial bounds.
+				replacement:=TokenCreateAnchor(hwnd,profile,position)
+				if replacement && replacement.HasOwnProp("ground") {
+					Sleep 100
+					check:=TokenSceneGrid(hwnd,profile)
+					offset:=check ? TokenGroundOffset(check,replacement.ground,profile.projection,0,0,.02) : 0
+					if offset && offset.matches>=6 && offset.delta[1]**2+offset.delta[2]**2<=.20**2 {
+						profile.left:=bounds.left, profile.right:=bounds.right
+						profile.front:=bounds.front, profile.back:=bounds.back
+						anchor:=replacement,anchorOrigin:=position.Clone(),anchorVariance:=.04,variance:=.04
+						startAnchor:=0,latestGroundView:=0,anchorHistory:=[],tracks:=[]
+						TokenStoreGroundReference(anchorHistory,anchor,anchorOrigin,anchorVariance)
+						lastFix:=position.Clone(),blockedSince:=0,backedOff:=false,nextReferenceCheck:=0
+						if telemetry
+							telemetry.recovered++
+						TokenGatherTrace(Format("Local field confirmed with {} patches; bounds {:.2f}/{:.2f}/{:.2f}/{:.2f}.",
+							offset.matches,profile.left,profile.right,profile.back,profile.front),"local-confirm",0)
+						return
+					}
+				}
+			} else if !fresh && !backedOff && WinActive("ahk_id " hwnd) {
+				step:=AutoFieldRetreat(profile,position,lastFix,margin)
+				if step {
+					backedOff:=true
+					if !TokenWalkStep(hwnd,step[1],step[2],position,&variance)
+						movementUncertain:=true
+					movementEnded:=A_TickCount,nextReferenceCheck:=0
+					TokenGatherTrace("Ground obscured; single step toward the last confirmed location.","local-back",0)
+					return
+				}
+			}
+		}
+	}
 	if stumpHome && (!anchor || movementUncertain || margin > 0.55 || !TokenInsideField(position[1], position[2], profile, margin)) {
 		telemetry.Update("waiting", position)
 		TokenGatherTrace("Stump: gathering in place while verifying the starting position.", "stump-wait")
@@ -259,6 +339,8 @@ TokenGatherCycle(mode := "Token") {
 	}
 	if stumpHome && returningHome {
 		telemetry.Update("home",position)
+		if overlay
+			try overlay.Draw(position,[],0,margin,true)
 		if TokenAtStumpHome(position) {
 			if !returnWaitStart
 				returnWaitStart := A_TickCount
@@ -370,13 +452,19 @@ TokenGatherCycle(mode := "Token") {
 		if margin >= (wholeField ? 0.82 : radius*0.75) || !TokenInsideField(position[1], position[2], profile)
 			break
 		if !stumpHome && !TokenPointSafe(position[1], position[2], profile, radius, margin) {
-			target := TokenCenterPath(position)
+			; A clipped local view may no longer contain the original landing.
+			center:=wholeField ? [(profile.left+profile.right)/2,(profile.front+profile.back)/2] : [0,0]
+			target := TokenCenterPath([position[1]-center[1],position[2]-center[2]])
 			action := "return"
 			TokenGatherTrace("Returning to center after reaching the safe movement limit.", "recenter")
 		} else if mode = "Roam" {
 			leg := FieldCoverageStep(position, profile, margin, 1.35, &coverage, motionVerified ? 3.65 : 1.55)
 			if !leg
 				break
+			if overlay {
+				point:=overlay.Pixel(leg[1]=1 ? leg[2] : 0,leg[1]=2 ? leg[2] : 0)
+				try overlay.Draw(position,[],point ? {token:point} : 0,margin)
+			}
 			target := [leg], action := "sweep"
 		} else {
 			; The camera is centered on the player. From one side of the
@@ -396,6 +484,8 @@ TokenGatherCycle(mode := "Token") {
 						if result != "" {
 							if pickupCheck.sample
 								try Gdip_SaveBitmapToFile(frame.bitmap, TokenRoot() "\settings\stump-return-" pickupCheck.sample ".png")
+							if pickupCheck.HasOwnProp("retained") && pickupCheck.retained && recentAttempts.Length
+								recentAttempts[-1].retryColor:=pickupCheck.target.token.color
 							TokenGatherTrace("Stump: " result, "stump-result", 0)
 							pickupCheck := 0
 						}
@@ -411,9 +501,11 @@ TokenGatherCycle(mode := "Token") {
 							index--
 						}
 					}
-					if mode = "Hunt" || stumpHome
+					if mode = "Hunt" || stumpHome {
 						candidates := FieldTrackTokens(candidates, position, profile, &tracks, capturedAt, ++sightings,
-							&nearUnverified, poseTrusted)
+							&nearUnverified, poseTrusted,&audit)
+						telemetry.Observe(audit,capturedAt)
+					}
 					verifiedCount := candidates.Length
 					target := TokenChoose(candidates, position, profile, radius, margin, recentAttempts, 0.28, &decision, stumpHome && referenceVisible)
 					if !target && A_TickCount >= nextFocusCheck && A_TickCount+150 < deadline {
@@ -435,6 +527,8 @@ TokenGatherCycle(mode := "Token") {
 					}
 					if stumpHome && target && (decision.target.x != decision.target.discX || decision.target.y != decision.target.discY)
 						TokenGatherTrace(Format("Stump: rim approach {:.2f} tiles for disc at {:.2f}.", Sqrt(decision.target.x**2+decision.target.y**2), Sqrt(decision.target.discX**2+decision.target.discY**2)), "rim-approach", 0)
+					if overlay
+						try overlay.Draw(position,candidates,target ? decision.target : 0,margin)
 					if stumpHome && target && pickupCheck {
 						TokenGatherTrace("Stump: pickup unconfirmed; following the next token.", "stump-result", 0)
 						pickupCheck := 0
@@ -476,10 +570,12 @@ TokenGatherCycle(mode := "Token") {
 				if moved || stumpHome
 					break
 				if mode = "Hunt" {
-					if nearUnverified && A_Index < 3 && (verifyFrames || A_TickCount >= nextVerify) {
-						nextVerify := A_TickCount+650
+					if nearUnverified && A_Index < 3 && (verifyFrames || audit.faces || A_TickCount >= nextVerify) {
+						nextVerify := A_TickCount+(profile.HasOwnProp("automatic") ? 260 : 650)
 						verifyFrames++
-						Sleep 75
+						; Space captures, not sleeps. OCR and rendering time already
+						; elapsed since the last image count towards the spin interval.
+						Sleep Max(1,95-(A_TickCount-capturedAt))
 						continue
 					}
 					leg := FieldCoverageStep(position, profile, margin, 1.55, &coverage, motionVerified ? 1.85 : 1.20)
@@ -496,7 +592,7 @@ TokenGatherCycle(mode := "Token") {
 		}
 		point := action = "target" && decision && decision.target && decision.target.spatial ? decision.target.token.location3d : 0
 		if telemetry
-			telemetry.Update(mode = "Token" && action = "target" ? "pursuing" : poseTrusted ? "visual" : "estimated",position,point)
+			telemetry.Update(mode="Roam" ? "roaming" : action = "target" ? "pursuing" : poseTrusted ? "visual" : "estimated",position,point)
 		if point {
 			TokenGatherTrace("Routing to token pose (tiles): x=" Round(point.x,2) ", y=" Round(point.y,2) ", z=" Round(point.z,2)
 				", baseline=" Round(point.baseline,2) ", ray mismatch=" Round(point.error,2) ".", "token-depth", 1250)
@@ -693,6 +789,22 @@ TokenInsideField(x, y, profile, margin := 0) {
 	return x >= profile.left+edge && x <= profile.right-edge && y >= profile.back+edge && y <= profile.front-edge
 }
 
+AutoFieldRetreat(p,pos,fix,margin) {
+	if margin>.93 || !TokenInsideField(pos[1],pos[2],p,margin)
+		return 0
+	first:=Abs(pos[1]-fix[1])>=Abs(pos[2]-fix[2]) ? 1 : 2
+	for axis in [first,3-first] {
+		d:=fix[axis]-pos[axis]
+		if Abs(d)<.45
+			continue
+		dest:=pos.Clone(),step:=Max(-1.1,Min(1.1,d))
+		dest[axis]+=step
+		if TokenInsideField(dest[1],dest[2],p,margin+.06)
+			return [axis,step]
+	}
+	return 0
+}
+
 TokenCenterPath(position) {
 	first := Abs(position[1]) >= Abs(position[2]) ? 1 : 2
 	steps := []
@@ -718,8 +830,10 @@ TokenCheckAfterReturn(check, candidates, profile, position, tick, frame) {
 		if disc.color != target.token.color || Abs(disc.height-target.token.height) > target.token.height*0.30
 			continue
 		delta := TokenTargetDelta(profile,disc.x,disc.ground)
-		if delta && (position[1]+delta[1]-discX)**2 + (position[2]+delta[2]-discY)**2 <= 0.40**2
+		if delta && (position[1]+delta[1]-discX)**2 + (position[2]+delta[2]-discY)**2 <= 0.40**2 {
+			check.retained:=true
 			return "Matching disc still visible after return."
+		}
 	}
 	if !TokenFloorVisible(frame, target.token) {
 		check.samples := 0
@@ -903,6 +1017,18 @@ TokenChoose(candidates, position, profile, radius, margin := 0, recentAttempts?,
 		if distance >= nearest
 			continue
 		x := position[1]+dx, y := position[2]+dy
+		discX:=x,discY:=y
+		if profile.HasOwnProp("automatic") && token.HasOwnProp("tracked") && token.tracked
+			&& !TokenInsideField(x,y,profile,margin) && TokenInsideField(x,y,profile,-.35) {
+			edge:=.40+margin
+			px:=Max(profile.left+edge,Min(profile.right-edge,x))
+			py:=Max(profile.back+edge,Min(profile.front-edge,y))
+			if (px-x)**2+(py-y)**2<=.50**2 {
+				x:=px,y:=py,dx:=px-position[1],dy:=py-position[2]
+				if dx*dx+dy*dy<minDistance**2
+					continue
+			}
+		}
 		if !TokenInsideField(x, y, profile, margin) {
 			if report
 				report.boundary++
@@ -911,7 +1037,6 @@ TokenChoose(candidates, position, profile, radius, margin := 0, recentAttempts?,
 		; If the disc is inside the configured circle but overlaps the
 		; uncertainty margin, approach only its near side. Never expand
 		; either the movement circle or the field boundary.
-		discX := x, discY := y
 		if approachRim && margin <= 0.30 && x*x+y*y <= radius**2 {
 			r := Sqrt(x*x+y*y), stopAt := radius-margin-0.025
 			if stopAt > 0 && r > radius-margin && r-stopAt <= 0.25 {
@@ -928,7 +1053,7 @@ TokenChoose(candidates, position, profile, radius, margin := 0, recentAttempts?,
 			}
 			continue
 		}
-		if IsSet(recentAttempts) && TokenRecentlyApproached(x, y, recentAttempts) {
+		if IsSet(recentAttempts) && TokenRecentlyApproached(x, y, recentAttempts, token) {
 			if report
 				report.recent++
 			continue
@@ -960,9 +1085,10 @@ TokenAvatarOverlap(profile, token) {
 	; Ignore shapes over the character and their equipment near the projected foot.
 	if !token.HasOwnProp("disc")
 		return false
-	dx := token.x-profile.footX, dy := token.y-profile.footY
+	scale := profile.HasOwnProp("xx") ? Max(.55,Min(1.8,Abs(profile.xx)/52)) : 1
+	dx := (token.x-profile.footX)/scale, dy := (token.y-profile.footY)/scale
 	return (dx/60)**2+((dy+32)/48)**2 <= 1
-		&& token.ground >= profile.footY-46 && token.ground <= profile.footY+20
+		&& token.ground >= profile.footY-46*scale && token.ground <= profile.footY+20*scale
 }
 
 TokenDecisionSummary(decision) {
@@ -973,10 +1099,17 @@ TokenDecisionSummary(decision) {
 		. ", projection " decision.projection ", route " decision.route
 }
 
-TokenRecentlyApproached(x, y, attempts) {
+TokenRecentlyApproached(x, y, attempts, token:=0) {
 	for attempt in attempts {
-		if (x-attempt.x)**2 + (y-attempt.y)**2 <= 0.55**2
-			return true
+		if (x-attempt.x)**2 + (y-attempt.y)**2 > 0.55**2
+			continue
+		if token && token.HasOwnProp("tracked") && token.tracked && token.HasOwnProp("color")
+			&& attempt.HasOwnProp("retryColor") && attempt.retryColor=token.color
+			&& !attempt.HasOwnProp("retried") {
+			token.retry:=true
+			continue
+		}
+		return true
 	}
 	return false
 }
@@ -984,7 +1117,10 @@ TokenRecentlyApproached(x, y, attempts) {
 TokenRememberApproach(target, position, attempts) {
 	if !target || (target.x-position[1])**2+(target.y-position[2])**2 > 0.30**2
 		return false
-	attempts.Push({x:target.x, y:target.y, tick:A_TickCount})
+	attempt:={x:target.x,y:target.y,tick:A_TickCount}
+	if target.HasOwnProp("token") && target.token.HasOwnProp("retry")
+		attempt.retried:=true
+	attempts.Push(attempt)
 	return true
 }
 
@@ -1055,7 +1191,9 @@ TokenCapture(hwnd, profile, radius, focusOnly := false) {
 TokenCaptureFrame(hwnd, profile, radius) {
 	if !WinActive("ahk_id " hwnd) || !GetRobloxClientPos(hwnd) || windowWidth != profile.width || windowHeight != profile.height
 		return 0
-	horizontal := Min(windowWidth*0.16, radius*(Abs(profile.xx)+Abs(profile.yx))+35)
+	; At 800px a four-tile search needs the whole disc plus the
+	; projected ground displacement. Avoid cutting off the outer rim.
+	horizontal := Min(windowWidth*(profile.HasOwnProp("automatic") ? .21 : .16), radius*(Abs(profile.xx)+Abs(profile.yx))+35)
 	vertical := Min(windowHeight*0.19, radius*(Abs(profile.xy)+Abs(profile.yy))+45)
 	left := Max(0, Round(profile.footX-horizontal))
 	top := Max(105, Round(profile.footY-vertical))
@@ -1093,7 +1231,7 @@ TokenDetectDiscs(bitmap, left := 0, top := 0) {
 	} finally Gdip_UnlockBits(bitmap, &data)
 
 	results := []
-	goldDiscs := []
+	faces := []
 	Loop grid.Size {
 		index := A_Index-1, color := NumGet(grid, index, "UChar")
 		if !color || NumGet(visited, index, "UChar")
@@ -1122,7 +1260,7 @@ TokenDetectDiscs(bitmap, left := 0, top := 0) {
 			x := left+(xLow+xHigh)*step/2+1, y := top+(yLow+yHigh)*step/2+1
 			edge := {x:x, y:y, ground:y+blockHeight*step/2, width:blockWidth*step, height:blockHeight*step,
 				disc:true, color:color, edgeOn:true}
-			goldDiscs.Push(edge)
+			faces.Push(edge)
 			continue
 		}
 		for trim in [1, 0.81, 0.65] {
@@ -1147,14 +1285,20 @@ TokenDetectDiscs(bitmap, left := 0, top := 0) {
 			disc := {x:x, y:y, ground:y+height*step*0.5, width:width*step, height:height*step,
 				disc:true, color:color}
 			results.Push(disc)
-			if color = 3 && disc.height >= 26
-				goldDiscs.Push(disc)
+			if color=8 || ((color = 3 || color = 6) && disc.height >= 26) || ((color=11 || color=5) && disc.height>=24 && disc.width<=disc.height*1.18)
+				faces.Push(disc)
 			break
 		}
 	}
-	if goldDiscs.Length {
-		TokenMarkGoldDiscs(bitmap,goldDiscs,left,top)
-		for disc in goldDiscs {
+	if faces.Length {
+		TokenInspectFaces(bitmap,faces,left,top)
+		i:=results.Length
+		while i>0 {
+			if results[i].HasOwnProp("grass") && results[i].grass
+				results.RemoveAt(i)
+			i--
+		}
+		for disc in faces {
 			if disc.HasOwnProp("edgeOn") && disc.HasOwnProp("goldRim") && disc.goldRim
 				results.Push(disc)
 		}
@@ -1162,13 +1306,13 @@ TokenDetectDiscs(bitmap, left := 0, top := 0) {
 	return results
 }
 
-TokenMarkGoldDiscs(bitmap, discs, left, top) {
+TokenInspectFaces(bitmap, discs, left, top) {
 	width := Gdip_GetImageWidth(bitmap), height := Gdip_GetImageHeight(bitmap)
 	if Gdip_LockBits(bitmap,0,0,width,height,&stride:=0,&scan:=0,&data:=0,1)
 		return
 	try {
 		for disc in discs {
-			bright := 0, dark := 0, dimBright := 0, dimDark := 0
+			bright := 0, dark := 0, dimBright := 0, dimDark := 0, olive:=0, saturated:=0, glyph:=0, grass:=0
 			for dy in [-0.34,-0.25,-0.15,0,0.15,0.25,0.34] {
 				y := Round(disc.y-top+dy*disc.height)
 				for dx in [-0.34,-0.25,-0.15,0,0.15,0.25,0.34] {
@@ -1177,6 +1321,22 @@ TokenMarkGoldDiscs(bitmap, discs, left, top) {
 						continue
 					pixel := NumGet(scan,y*stride+x*4,"UInt")
 					r := (pixel >> 16)&255, g := (pixel >> 8)&255, b := pixel&255
+					if disc.color=8 {
+						grass+=g>r*1.20 && g>b*1.20 && g<185 && Min(r,b)>20
+						continue
+					}
+					if disc.color=11 || disc.color=5 {
+						primary:=disc.color=11 ? b : r
+						secondary:=disc.color=11 ? r : b
+						if primary>=112 && secondary<=primary*.30 && g<=primary*.43
+							saturated++
+						if Min(r,g,b)>=98 && Max(r,g,b)-Min(r,g,b)<=38
+							glyph++
+						continue
+					}
+					; A dim honey disc has a yellow-green rim around an amber icon.
+					if g>=90 && g>=r && g<=1.22*r && b<=.45*g
+						olive++
 					if r >= 175 && g >= 125 && g <= 235 && r-g >= 10 && g-b >= 85
 						bright++
 					else if r >= 65 && r <= 185 && g >= 45 && g <= 135 && r-g >= 10 && g-b >= 35
@@ -1187,7 +1347,18 @@ TokenMarkGoldDiscs(bitmap, discs, left, top) {
 						dimDark++
 				}
 			}
-			disc.goldFace := (bright >= 7 && dark >= 8) || (dimBright >= 8 && dimDark >= 9)
+			if disc.color=8 {
+				; A depleted tile can be outlined by nearby moving bees.
+				; Keep green discs with a distinct glyph or a saturated face.
+				disc.grass:=grass>=42
+				continue
+			}
+			if disc.color=11 || disc.color=5 {
+				disc.glyphFace:=saturated>=19 && glyph>=5 && glyph<=25
+				continue
+			}
+			disc.goldFace := disc.color=6 ? (olive>=9 && dimBright>=10 && disc.width<=disc.height*1.23)
+				: (bright >= 7 && dark >= 8) || (dimBright >= 8 && dimDark >= 9)
 			if disc.HasOwnProp("edgeOn") {
 				disc.goldRim := (bright+dark >= 18 && bright >= 5) || (dimBright+dimDark >= 20 && dimBright >= 6)
 				disc.goldFace := false
@@ -1247,12 +1418,14 @@ TokenDiscRim(grid, columns, rows, cx, cy, rx, ry, color) {
 	return corners <= 1
 }
 
-TokenCreateAnchor(hwnd, profile, position?) {
+TokenCreateAnchor(hwnd, profile, position?, includeFloor:=false) {
 	grid := TokenSceneGrid(hwnd, profile)
 	if !grid
 		return 0
 	anchor := TokenSceneReference(grid, profile, position?)
-	if anchor && !anchor.HasOwnProp("ground")
+	; A projected Stump anchor needs the same independent side patches
+	; as a manually calibrated one when the snail covers the center.
+	if anchor && (includeFloor || !anchor.HasOwnProp("ground"))
 		anchor.floor := TokenStumpFloorPatches(grid)
 	return anchor
 }

@@ -1,0 +1,118 @@
+{
+  "gear": {
+    "Petal Wand": {
+      "Honey": 1500000000,
+      "Spirit Petal": 1,
+      "Star Jelly": 10,
+      "Glitter": 25,
+      "Enzymes": 75
+    },
+    "Honey Mask": {
+      "Honey": 100000000,
+      "Treat": 9999,
+      "Oil": 50,
+      "Enzymes": 25,
+      "Gold Egg": 5
+    },
+    "Fire Mask": {
+      "Honey": 100000000,
+      "Strawberry": 500,
+      "Red Extract": 50,
+      "Enzymes": 25,
+      "Glue": 15
+    },
+    "Bubble Mask": {
+      "Honey": 100000000,
+      "Blueberry": 500,
+      "Blue Extract": 50,
+      "Oil": 25,
+      "Glitter": 15
+    },
+    "Gummy Mask": {
+      "Honey": 5000000000,
+      "Glue": 250,
+      "Enzymes": 100,
+      "Oil": 100,
+      "Glitter": 100,
+      "Satisfying Vial": 1
+    },
+    "Demon Mask": {
+      "Honey": 5000000000,
+      "Stinger": 500,
+      "Red Extract": 250,
+      "Enzymes": 150,
+      "Glue": 100,
+      "Invigorating Vial": 1
+    },
+    "Diamond Mask": {
+      "Honey": 5000000000,
+      "Blue Extract": 250,
+      "Oil": 150,
+      "Glitter": 100,
+      "Diamond Egg": 5,
+      "Comforting Vial": 1
+    },
+    "Cobalt Guard": {
+      "Honey": 200000000,
+      "Blue Extract": 100,
+      "Stinger": 100,
+      "Enzymes": 50,
+      "Glitter": 25
+    },
+    "Crimson Guard": {
+      "Honey": 200000000,
+      "Red Extract": 100,
+      "Stinger": 100,
+      "Oil": 50,
+      "Glitter": 25
+    },
+    "Honeycomb Belt": {
+      "Honey": 75000000,
+      "Enzymes": 50,
+      "Glue": 50,
+      "Oil": 25
+    },
+    "Petal Belt": {
+      "Honey": 15000000000,
+      "Star Jelly": 25,
+      "Glitter": 50,
+      "Glue": 100,
+      "Spirit Petal": 1
+    },
+    "Golden Gushers": {
+      "Honey": 333333333,
+      "Ace Badges": 10
+    },
+    "Diamond Drenchers": {
+      "Honey": 4440000000,
+      "Master Badges": 10
+    }
+  },
+  "recipes": {
+    "Blue Extract": {
+      "Royal Jelly": 10,
+      "Blueberry": 50
+    },
+    "Red Extract": {
+      "Royal Jelly": 10,
+      "Strawberry": 50
+    },
+    "Enzymes": {
+      "Royal Jelly": 10,
+      "Pineapple": 50
+    },
+    "Oil": {
+      "Royal Jelly": 10,
+      "Sunflower Seed": 50
+    },
+    "Glue": {
+      "Royal Jelly": 10,
+      "Gumdrops": 50
+    },
+    "Gumdrops": {
+      "Pineapple": 3,
+      "Strawberry": 3,
+      "Blueberry": 3
+    }
+  }
+}

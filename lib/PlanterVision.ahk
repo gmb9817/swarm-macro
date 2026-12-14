@@ -12,16 +12,21 @@ PlanterBarShape(frame, x, y, &bounds?, boss := false) {
 	while right+1 < frame.width && right-left < maxWidth && BarPixel(right+1,y)
 		right++
 	w := right-left+1
-	if w < (boss ? 44 : 55) || w > maxWidth
+	if w < 44 || w > maxWidth
 		return 0
 	while top > 0 && y-top < maxHeight && BarPixel(left,top-1)
 		top--
 	while bottom+1 < frame.height && bottom-top < maxHeight && BarPixel(left,bottom+1)
 		bottom++
 	h := bottom-top+1
-	if h < (boss ? 6 : 9) || h > maxHeight || w/h < 4.8 || w/h > 10
+	if h < 6 || h > maxHeight || w/h < 4.8 || w/h > 10
 		return 0
 	bounds := {x:left,y:top,w:w,h:h}
+	if !boss && (w<55 || h<9) {
+		first:=NumGet(frame.scan,top*frame.stride+left*4,"UInt")&0xffffff
+		last:=NumGet(frame.scan,top*frame.stride+right*4,"UInt")&0xffffff
+		return first=0x86d570 && last=0x567848 ? bounds : 0
+	}
 	; HP numbers occupy the middle of a bar. A planter name spans both sides.
 	start := right, finish := left, white := 0
 	loop w {
@@ -66,13 +71,72 @@ PlanterPromptMatches(bitmap, expected, offset := 22) {
 		if !big
 			return false
 		prompt := StrLower(RegExReplace(nm_QuestOcrText(big,true),"[^a-zA-Z1]",""))
-		prompt := RegExReplace(prompt,"p[i1]anter","planter")
+		prompt := PlanterLabelName(prompt)
 		return prompt = "harvestthe" StrLower(RegExReplace(expected,"[^a-zA-Z]",""))
 	} finally {
 		if big
 			Gdip_DisposeImage(big)
 		Gdip_DisposeImage(crop)
 	}
+}
+
+PlanterFillRatio(bitmap,bar) {
+	; Partially grown planters use two dedicated greens. Require the
+	; same split on both edges and never infer mature from rounded pixels.
+	first:=-1
+	for y in [bar.y,bar.y+bar.h-1] {
+		if first>0 && bar.h<=12 {
+			; Tiny text can cover the entire lower row. Require pixels
+			; on both sides of the same split in the second row.
+			if first<3 || bar.w-first<3
+				return 0
+			for dx in [-2,-1,0,1] {
+				color:=Gdip_GetPixel(bitmap,bar.x+first+dx,bar.y+1)&0xffffff
+				if color!=(dx<0 ? 0x86d570 : 0x567848)
+					return 0
+			}
+			return first/bar.w
+		}
+		fill:=0
+		loop bar.w {
+			c:=Gdip_GetPixel(bitmap,bar.x+A_Index-1,y)&0xffffff
+			if c=0x86d570 && fill=A_Index-1
+				fill++
+			else if c!=0x567848
+				return 0
+		}
+		if fill<=0 || fill>=bar.w || (first>=0 && Abs(first-fill)>1)
+			return 0
+		first:=fill
+	}
+	return first/bar.w
+}
+
+PlanterLabelName(text) {
+	label:=StrLower(RegExReplace(text,"\s+",""))
+	label:=RegExReplace(label,"p[i1]anter","planter")
+	return StrReplace(label,"piastic","plastic")
+}
+
+PlanterBlueClayShape(bitmap,bar) {
+	; Supplemental progress estimate only. Never supplies a harvest prompt.
+	cx:=bar.x+bar.w/2,base:=bar.y+bar.h
+	if base+1.25*bar.w>=Gdip_GetImageHeight(bitmap)
+		return false
+	leaf:=0,pot:=0,band:=0
+	for dy in [.22,.32,.42,.70,.81,.94,1.06,1.17] {
+		for dx in [-.27,-.18,-.09,0,.09,.18,.27] {
+			c:=Gdip_GetPixel(bitmap,Round(cx+dx*bar.w),Round(base+dy*bar.w))
+			r:=(c>>16)&255,g:=(c>>8)&255,b:=c&255
+			if dy<.5
+				leaf+=g>65 && g>r*1.3 && g>b*1.15
+			else if b>65 && b>g*1.5 && b>r*2 {
+				pot++
+				band+=b>195
+			}
+		}
+	}
+	return leaf>=12 && pot>=19 && band>=2
 }
 
 PlanterReadFrame(bitmap, expected, offset := 22) {
@@ -113,35 +177,68 @@ PlanterReadFrame(bitmap, expected, offset := 22) {
 			}
 		}
 	} finally frame.Close()
+	; Other fields can appear behind the active pot. Pair the harvest
+	; prompt only with a unique nearby label. Reject ambiguous overlaps.
+	nearby:=[]
+	for bar in regions {
+		if Abs(bar.x+bar.w/2-frame.width/2)<=frame.height*.19 && bar.y>=frame.height*.20 && bar.y<=frame.height*.66
+			nearby.Push(bar)
+	}
+	if nearby.Length=1 && nearby[1].h<=18 {
+		closeBar:=nearby[1]
+		if PlanterFullBar(bitmap,closeBar) && PlanterPromptMatches(bitmap,expected,offset)
+			return 1
+	}
 	for bar in regions {
 		crop := Gdip_CloneBitmapArea(bitmap,bar.x,bar.y,bar.w,bar.h)
 		if !crop
 			continue
 		try {
-			for scale in [4,5] {
+			ratio:=PlanterFillRatio(bitmap,bar)
+			if ratio && regions.Length=1 {
+				if PlanterPromptMatches(bitmap,expected,offset)
+					return ratio
+				if bar.h<=12 && StrReplace(expected," ")="BlueClayPlanter" && PlanterBlueClayShape(bitmap,bar)
+					return ratio
+			}
+			if bar.h<9
+				continue
+			; Keep an unmodified reading before thresholding: on small
+			; labels the antialiased lettering may be the only readable one.
+			for scale in (ratio ? [4,3,4,5] : [4,5]) {
+				if ratio && A_Index=2 && !OcrWhiteTextMask(crop,bar.w,bar.h)
+					break
 				large := Gdip_ResizeBitmap(crop,bar.w*scale,bar.h*scale,7)
 				if !large
 					continue
 				try {
-					value := PlanterPercent(nm_QuestOcrText(large,true),expected)
-					if value
+					text:=PlanterLabelName(nm_QuestOcrText(large,true))
+					value:=PlanterPercent(text,expected)
+					if !value && ratio && StrReplace(expected," ")="CandyPlanter" {
+						repaired:=RegExReplace(text,"^can[öå]yplanter","candyplanter")
+						value:=PlanterPercent(repaired,expected)
+					}
+					if value && (!ratio || (value<1 && Abs(value-ratio)<=.015))
 						return value
+					if ratio && RegExMatch(text,"^" StrLower(RegExReplace(expected,"[^a-zA-Z]","")) "(?:[^a-z]|$)")
+						return ratio
 				} finally Gdip_DisposeImage(large)
 			}
 		} finally Gdip_DisposeImage(crop)
 	}
-	; Small labels can become illegible at an oblique angle. Only infer a
-	; full bar with one candidate and a matching, independent harvest prompt.
-	if regions.Length = 1 && regions[1].h <= 18 {
-		bar := regions[1], x := bar.x+bar.w-1
-		for y in [bar.y,bar.y+bar.h//2,bar.y+bar.h-1] {
-			if (Gdip_GetPixel(bitmap,x,y) & 0xffffff) != 0x1fe744
-				return 0
-		}
-		if PlanterPromptMatches(bitmap,expected,offset)
-			return 1
-	}
 	return 0
+}
+
+PlanterFullBar(bitmap,bar) {
+	for x in [bar.x,bar.x+bar.w-1] {
+		for y in [bar.y,bar.y+bar.h//2,bar.y+bar.h-1]
+			if (Gdip_GetPixel(bitmap,x,y)&0xffffff)!=0x1fe744
+				return false
+	}
+	loop bar.w
+		if (Gdip_GetPixel(bitmap,bar.x+A_Index-1,bar.y)&0xffffff)!=0x1fe744
+			return false
+	return true
 }
 
 ; HP and planter labels use the same red/green fill. Look for a separate
@@ -166,7 +263,8 @@ BossNameAbove(frame, bar) {
 	return false
 }
 
-BossHealthBars(bitmap) {
+BossHealthBars(bitmap,&positions?) {
+	positions:=[]
 	static masks := []
 	if !masks.Length {
 		for color in [0xff1fe744,0xff6b131a] {
@@ -220,8 +318,121 @@ BossHealthBars(bitmap) {
 					break
 			}
 			if green+red = bar.w
-				bars.Push(Round(100*green/bar.w,2))
+				bars.Push(Round(100*green/bar.w,2)),positions.Push([bar.x,bar.y])
 		}
 		return bars
 	} finally frame.Close()
+}
+
+; Translucent Coconut health bars shift by several RGB levels across a
+; single row. Check both ends and the overlaid HP label at projected scale.
+CoconutBarVisible(bitmap) {
+	frame:=GdipSearchFrame(bitmap)
+	try {
+		if !frame.data
+			return false
+		w:=frame.width,h:=frame.height
+		y:=Max(80,Round(h*.08))
+		while y<h*.77 {
+			x:=0,line:=frame.scan+y*frame.stride
+			while x<w-32 {
+				if !Green(NumGet(line,x*4,"UInt")) {
+					x+=5
+					continue
+				}
+				left:=x
+				while left>0 && Green(NumGet(line,(left-1)*4,"UInt"))
+					left--
+				right:=x
+				while right+1<w && Bar(NumGet(line,(right+1)*4,"UInt"))
+					right++
+				x:=right+1,width:=right-left+1
+				if width<36 || width>Min(w*.63,500)
+					continue
+				height:=0
+				while height<Min(h-y,90) && Bar(NumGet(line+height*frame.stride,(left+1)*4,"UInt"))
+					height++
+				if height<5 || width/height<4.6 || width/height>10
+					continue
+				text:=0,edges:=0
+				loop height {
+					row:=line+(A_Index-1)*frame.stride
+					if Bar(NumGet(row,(right-1)*4,"UInt"))
+						edges++
+					loop 12 {
+						c:=NumGet(row,4*(left+Round(width*(.16+.05*A_Index))),"UInt")
+						r:=(c>>16)&255,g:=(c>>8)&255,b:=c&255
+						text+=Min(r,g,b)>110 && Max(r,g,b)-Min(r,g,b)<68
+					}
+				}
+				if edges<height*.75 || text<height*.7 || y<height*2
+					continue
+				; The brown timer strip is just above the crab's health
+				; bar. Ordinary field enemies have no matching strip.
+				timerRows:=0
+				for dy in [.65,.85,1,1.2,1.4] {
+					row:=frame.scan+(y-Round(height*dy))*frame.stride
+					hits:=0
+					for f in [.03,.06,.09,.12,.88,.91,.94,.97] {
+						c:=NumGet(row,4*(left+Round((width-1)*f)),"UInt")
+						r:=(c>>16)&255,g:=(c>>8)&255,b:=c&255
+						hits+=r>92 && r<210 && g>r*.50 && g<r*.94 && b<g*.9 && b>g*.38
+					}
+					if hits>=5
+						timerRows++
+				}
+				if timerRows>=2
+					return true
+			}
+			y++
+		}
+		return false
+	} finally frame.Close()
+
+	Green(c) => ((c>>8)&255)>=208 && ((c>>16)&255)<=57 && (c&255)>=48 && (c&255)<=96
+	Bar(c) => Green(c) || (((c>>16)&255)>=89 && ((c>>16)&255)<=131 && ((c>>8)&255)<42 && (c&255)<50)
+}
+
+CoconutEyesVisible(bitmap) {
+	frame:=GdipSearchFrame(bitmap)
+	try {
+		if !frame.data
+			return false
+		w:=frame.width,h:=frame.height
+		step:=Max(2,Round(h/300)), minW:=Max(6,Round(h*.009)), y:=Round(h*.13)
+		while y<h*.65 {
+			spans:=[],line:=frame.scan+y*frame.stride,x:=0
+			while x<w {
+				if !Red(NumGet(line,x*4,"UInt")) {
+					x+=step
+					continue
+				}
+				start:=x
+				while x<w && Red(NumGet(line,x*4,"UInt"))
+					x+=step
+				len:=x-start
+				if len<minW || len>h*.12
+					continue
+				mid:=start+len//2,depth:=0
+				for sign in [-1,1] {
+					py:=y+step*sign
+					while py>0 && py<h && Abs(py-y)<len*4 && Red(NumGet(frame.scan+py*frame.stride,mid*4,"UInt"))
+						depth+=step,py+=step*sign
+				}
+				if depth<len*.85 || depth>len*4.6
+					continue
+				for prev in spans {
+					gap:=mid-prev.mid
+					if gap>=1.35*Min(len,prev.len) && gap<=3.9*Max(len,prev.len)
+						&& Min(prev.depth,depth)>=Max(depth,prev.depth)*.44 && Min(len,prev.len)>=Max(len,prev.len)*.45
+						return true
+				}
+				spans.Push({mid:mid,depth:depth,len:len})
+			}
+			y+=step*2
+		}
+		return false
+	} finally frame.Close()
+
+	Red(c) => ((c>>16)&255)>225 && ((c>>8)&255)<16 && (c&255)<25
 }
