@@ -51,7 +51,7 @@ function fieldSummary(row) {
   const e = row.engine || {};
   const turn = e.FieldRotateDirection === "Left" ? "왼쪽" : e.FieldRotateDirection === "Right" ? "오른쪽" : "";
   const details = [returnNames[e.FieldReturnType],turn ? turn+" "+e.FieldRotateTimes+"회" : "",
-    row.pattern !== "stationary" && e.FieldPatternReps ? "너비 "+e.FieldPatternReps : ""];
+    !["stationary","Kettle"].includes(row.pattern) && e.FieldPatternReps ? "너비 "+e.FieldPatternReps : ""];
   return details.filter(Boolean).map(item=>" · "+item).join("");
 }
 
@@ -201,7 +201,7 @@ function updateDependencies() {
       hint.id = "manual-slot-hint";
       hint.setAttribute("role","status");
       hint.textContent = "수동 슬롯이 비어 있습니다. 자동 방문을 시작하려면 슬롯 1의 첫 회차에 화분과 밭을 모두 선택하세요.";
-      form.prepend(hint);
+      form.elements.PlanterMode.closest("label").after(hint);
     }
     hint.hidden = ["Planter","Field"].every(key => {
       const value = form.elements["MSlot1Cycle1"+key]?.value;
@@ -249,9 +249,10 @@ function layoutFieldEditor() {
   const tracking = trackingPatterns.has(e.pattern.value);
   const root = $("field-engine-options");
   const option = name => root.querySelector('[data-field-option="'+name+'"]');
-  e.size.closest("label").hidden = stationary;
+  const kettle=e.pattern.value==="Kettle";
+  e.size.closest("label").hidden = stationary || kettle;
   for (const name of ["FieldPatternReps","FieldPatternInvertLR","FieldPatternInvertFB","FieldDriftCheck"])
-    option(name).closest("label").hidden = stationary || tracking;
+    option(name).closest("label").hidden = stationary || tracking || kettle;
   option("FieldRotateTimes").closest("label").hidden = option("FieldRotateDirection").value === "None";
   for (const name of ["FieldSprinklerDist","FieldRotateDirection","FieldRotateTimes","FieldReturnType","FieldPatternReps","FieldPatternShift","FieldPatternInvertFB","FieldPatternInvertLR","FieldDriftCheck"])
     if(!root.dataset.arranged)root.append(option(name).closest("label"));
@@ -615,8 +616,8 @@ function setupUpdates(rpc,canInstall){
     retry:"이전 설치 실패 · 다시 시도해 주세요",modified:"로컬 변경 사항이 있어 설치를 보류했습니다",
     branch:"main 브랜치에서만 업데이트할 수 있습니다",diverged:"저장소와 로컬 변경 이력이 갈라져 설치를 보류했습니다",
     ahead:"로컬 버전이 저장소보다 앞서 있습니다",wrongRepo:"Swarm Macro 공식 저장소를 확인해 주세요",
-    noCheckout:"Git으로 복제한 설치본에서만 업데이트할 수 있습니다",noGit:"Git 설치가 필요합니다",
-    offline:"저장소에 연결하지 못했습니다. 인터넷과 Git 접근 권한을 확인하세요.",
+    noGit:"개발용 저장소를 업데이트하려면 Git이 필요합니다",
+    offline:"GitHub에 연결하지 못했습니다. 인터넷 연결을 확인하세요.",
     invalid:"설치 파일 검증 실패",changed:"버전이 변경됐습니다. 다시 확인해 주세요.",failed:"업데이트를 확인하지 못했습니다"
   };
   let state={},pending=false,installing=false,nextCheck=0,error="";

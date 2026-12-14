@@ -471,7 +471,9 @@ body.desktop :is(button,input,select,a,summary):focus-visible{outline:2px solid 
 .desktop #metrics strong:only-child{font-variant-numeric:tabular-nums}
 .desktop .engine-group label,.desktop .collect-row strong{word-break:keep-all}
 .desktop #metrics div:last-child strong{line-height:1.45}
-.desktop #manual-slot-hint{margin-bottom:12px}
+.desktop #engine-options-fields .planter-mode{grid-column:1/-1;display:flex;align-items:center;gap:16px;flex-wrap:wrap}
+.desktop .planter-mode select{width:min(100%,240px)}
+.desktop #manual-slot-hint{grid-column:1/-1;margin:0}
 .desktop .side .log li{line-height:1.42}
 .desktop .checks ul li{padding:2px 0}
 .desktop .side .panel{padding:13px 16px}

@@ -2410,6 +2410,9 @@ nm_TrimLog(size)
 
 nm_setStatus(wParam, lParam, *)
 {
+	; Drop malformed events before logging, echoing or sending to Discord.
+	if !RegExMatch(lParam, "^\[\d\d/\d\d\]\[\d\d:\d\d:\d\d\] [^:\r\n]+: ") || RegExMatch(lParam, "i)[a-f0-9]{64}")
+		return 0
 	return status_buffer.Push(lParam)
 }
 
@@ -2493,9 +2496,7 @@ nm_sendHeartbeat(*)
 {
 	Critical
 	DetectHiddenWindows 1
-	if WinExist("Heartbeat.ahk ahk_class AutoHotkey") {
-		MacroPost 0x5556, 3
-	}
+	MacroIpc.PostTo("Heartbeat.ahk ahk_class AutoHotkey", 0x5556, 3)
 	return 0
 }
 

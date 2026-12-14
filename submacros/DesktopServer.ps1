@@ -34,7 +34,11 @@ try {
     $directory = Join-Path $settingsPath ('desktop-' + [guid]::NewGuid().ToString('N'))
     [IO.Directory]::CreateDirectory($directory) | Out-Null
     $env:SWARM_DESKTOP_DIR = $directory
-    $env:SWARM_MACRO_SESSION = $key
+    # The HTTP UI and engine IPC must never share a credential.
+    $env:SWARM_IPC_CHANNEL = [guid]::NewGuid().ToString('N')
+    $random = [Security.Cryptography.RandomNumberGenerator]::Create()
+    try { $random.GetBytes($keyBytes) } finally { $random.Dispose() }
+    $env:SWARM_MACRO_SESSION = [BitConverter]::ToString($keyBytes).Replace('-','').ToLowerInvariant()
     $ini = Join-Path $settingsPath 'nm_config.ini'
     $manualIni = Join-Path $settingsPath 'manual_planters.ini'
 
@@ -275,7 +279,7 @@ try {
         $handshake = Join-Path $directory 'apply.ready'
         [IO.File]::Delete($handshake)
         $installer = Start-Process powershell.exe -WindowStyle Hidden -PassThru -WorkingDirectory $root -ArgumentList ('-NoProfile -File "'+$updateScript+'" -Mode Apply -Owner '+$PID+' -From '+$u.current+' -Target '+$u.latest)
-        for ($i=0; $i -lt 100 -and !$installer.HasExited -and !(Test-Path $handshake); $i++) { Start-Sleep -Milliseconds 60 }
+        for ($i=0; $i -lt 2500 -and !$installer.HasExited -and !(Test-Path $handshake); $i++) { Start-Sleep -Milliseconds 60 }
         if ($installer.HasExited -or !(Test-Path $handshake) -or [IO.File]::ReadAllText($handshake) -ne $u.latest) {return $false}
         $helper = Start-Process -FilePath $ahk -ArgumentList ('"'+(Join-Path $PSScriptRoot 'DesktopCommand.ahk')+'" 5 '+[long]$engine.window) -WindowStyle Hidden -PassThru
         if (!$helper.WaitForExit(3000) -or $helper.ExitCode -ne 0) {return $false}

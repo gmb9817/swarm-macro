@@ -34,6 +34,7 @@
   "options": [
    "None",
    "CornerXSnake",
+   "Kettle",
    "Snake",
    "XSnake",
    "Squares",
@@ -195,6 +196,7 @@
   "options": [
    "None",
    "CornerXSnake",
+   "Kettle",
    "Snake",
    "XSnake",
    "Squares",
@@ -356,6 +358,7 @@
   "options": [
    "None",
    "CornerXSnake",
+   "Kettle",
    "Snake",
    "XSnake",
    "Squares",

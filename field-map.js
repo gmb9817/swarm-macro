@@ -57,6 +57,30 @@ function patternLegs(shape,size,reps,facingcorner,move) {
       }
       break;
     }
+    case "Kettle": {
+      // Fixed Pine Tree pattern. Relative yaw is measured in 45-degree steps.
+      let yaw=0;
+      const step=(keys,length)=>move(keys,length,yaw);
+      for(let pass=0;pass<2;pass++){
+        step("L",3.125);step("U",1.5625);step("R",6.25);step("U",1.5625);step("L",6.25);
+        yaw-=1;
+        step("DL",6.25);step("DL",3.5);step("UR",1.5);step("DR",1.5625);step("UR",6.25);step("DR",1.5625);step("DL",3.125);
+        yaw+=1;
+        step("D",3.125);step("R",1.5625);step("U",6.25);step("R",1.5625);step("R",3.5);step("L",1.5);step("D",6.25);
+        yaw-=2;
+        step("U",6.25);step("R",1.5625);step("D",6.25);step("R",1.5625);step("U",3.125);
+        yaw+=2;
+        step("UL",3.125);step("UR",1.5625);step("DR",6.25);step("UR",1.5625);step("UL",6.25);
+        yaw-=1;
+        step("L",6.25);step("D",1.8625);step("R",6.25);step("D",1.8625);step("L",3.125);
+        yaw+=1;
+        step("DL",3.125);step("DR",1.5625);step("UR",6.25);step("DR",1.5625);step("DL",6.25);
+        yaw-=2;
+        step("UR",6.25);step("DR",1.5625);step("DL",6.25);step("DR",1.5625);step("UR",3.125);
+        yaw+=2;
+      }
+      break;
+    }
     case "snake": {
       move("L",4*size);
       move("U",2*size);
@@ -259,14 +283,15 @@ function fieldPlan({field,shape,spot,dist,size,reps,rotate,turns,flipX,flipY,typ
   const corner=rotate==="Left" && turns===1 && upper && (left||!dx) &&
     (field==="pine"||field==="spider"||field==="pineapple"&&left);
   let aligned=false;
-  const walk=(keys,length)=>{
-    const px=(keys.includes("L")?-1:keys.includes("R")?1:0)*(flipX?-1:1);
-    const py=keys==="F"?-1:(keys.includes("U")?-1:keys.includes("D")?1:0)*(flipY?-1:1);
+  const walk=(keys,length,yaw=0)=>{
+    const heading=angle+yaw*Math.PI/4;
+    const px=(keys.includes("L")?-1:keys.includes("R")?1:0)*(shape!=="Kettle" && flipX?-1:1);
+    const py=keys==="F"?-1:(keys.includes("U")?-1:keys.includes("D")?1:0)*(shape!=="Kettle" && flipY?-1:1);
     const [a,b]=route.at(-1), d=length/Math.hypot(px,py);
-    let tx=a+d*(px*Math.cos(angle)-py*Math.sin(angle)),ty=b+d*(px*Math.sin(angle)+py*Math.cos(angle));
-    // CornerXSnake deliberately holds a key into the two corner walls.
+    let tx=a+d*(px*Math.cos(heading)-py*Math.sin(heading)),ty=b+d*(px*Math.sin(heading)+py*Math.cos(heading));
+    // CornerXSnake and Kettle deliberately walk into the corner walls.
     // Simulate contact for the diagram only, never for macro input.
-    if(shape==="snake"){
+    if(shape==="snake" || shape==="Kettle"){
       const cx=Math.min(w,Math.max(-w,tx)),cy=Math.min(h,Math.max(-h,ty));
       if(Math.abs(tx-cx)+Math.abs(ty-cy)>.01)aligned=true;
       tx=cx;ty=cy;

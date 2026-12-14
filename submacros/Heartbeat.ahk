@@ -34,12 +34,12 @@ Loop
 		LastRobloxWindow := time
 	DetectHiddenWindows 1
 	; request heartbeat
-	if WinExist("natro_macro ahk_class AutoHotkey")
-		MacroPost 0x5556
-	if WinExist("Status.ahk ahk_class AutoHotkey")
-		MacroPost 0x5556
-	if WinExist("background.ahk ahk_class AutoHotkey")
-		MacroPost 0x5556
+	if (peer := MacroIpc.Find("natro_macro ahk_class AutoHotkey"))
+		MacroPost 0x5556, 0, 0, , "ahk_id " peer
+	if (peer := MacroIpc.Find("Status.ahk ahk_class AutoHotkey"))
+		MacroPost 0x5556, 0, 0, , "ahk_id " peer
+	if (peer := MacroIpc.Find("background.ahk ahk_class AutoHotkey"))
+		MacroPost 0x5556, 0, 0, , "ahk_id " peer
 	; check for timeouts
 	if (((MacroState = 2) && (((time - LastMainHeartbeat > 120) && (reason := "Macro Unresponsive Timeout!"))
 		|| ((time - LastBackgroundHeartbeat > 120) && (reason := "Background Script Timeout!"))
@@ -51,8 +51,8 @@ Loop
 		Prev_MacroState := MacroState, MacroState := 0
 		Loop
 		{
-			while WinExist("natro_macro ahk_class AutoHotkey")
-				ProcessClose WinGetPID()
+			while (peer := MacroIpc.Find("natro_macro ahk_class AutoHotkey"))
+				ProcessClose WinGetPID("ahk_id " peer)
 			for p in ComObjGet("winmgmts:").ExecQuery("SELECT * FROM Win32_Process WHERE Name LIKE '%Roblox%' OR CommandLine LIKE '%ROBLOXCORPORATION%'")
 				ProcessClose p.ProcessID
 

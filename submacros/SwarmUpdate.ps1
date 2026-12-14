@@ -48,11 +48,24 @@ function Test-Candidate($base,$next) {
     return 'available'
 }
 
-$git = (Get-Command git.exe -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1).Source
+. (Join-Path $PSScriptRoot 'PortableUpdate.ps1')
+$portable = Test-Portable
+$git = if (!$portable) { (Get-Command git.exe -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1).Source }
 if ($Mode -eq 'Check') {
     try {
-        $reason = Test-Installation
-        if ($reason -eq 'ok') {
+        if ($portable) {
+            $reason = 'offline'
+            $recent = Get-PublicJson 'commits?sha=main&per_page=6'
+            $latest = $recent[0].sha
+            if ($latest -cnotmatch '^[a-f0-9]{40}$') {throw 'Invalid main revision.'}
+            $head = Get-InstalledRevision $recent
+            if ($head -cnotmatch '^[a-f0-9]{40}$') { $reason = 'modified' }
+            elseif ($head -ceq $latest) { $reason = 'current' }
+            elseif (!(Test-MainAdvance $head $latest)) { $reason = 'diverged' }
+            elseif (!(Test-UpdateBase (Get-ReleaseFiles $head) (Get-ReleaseFiles $latest))) { $reason = 'modified' }
+            elseif ([IO.File]::Exists($failedVersion) -and [IO.File]::ReadAllText($failedVersion) -eq $latest) { $reason = 'retry' }
+            else { $reason = 'available' }
+        } elseif (($reason = Test-Installation) -eq 'ok') {
             $head = Invoke-RepoGit rev-parse HEAD
             $reason = 'offline'
             $null = Invoke-RepoGit fetch --quiet --no-tags --no-recurse-submodules origin '+refs/heads/main:refs/remotes/origin/main'
@@ -70,21 +83,45 @@ if ($Mode -eq 'Check') {
 # Only an idle engine and its supervising server may authorize a restart.
 if ($Owner -le 0 -or $Target -cnotmatch '^[a-f0-9]{40}$' -or $From -cnotmatch '^[a-f0-9]{40}$') {exit 1}
 $supervisor = Get-Process -Id $Owner
-if ((Test-Installation) -ne 'ok' -or (Test-Candidate $From $Target) -ne 'available') {exit 2}
+if ($portable) {
+    $stage = Join-Path $session ('stage-'+[guid]::NewGuid().ToString('N'))
+    try {
+        if ((Get-InstalledRevision @()) -cne $From -or (Get-PublicJson 'commits/main').sha -cne $Target -or
+            !(Test-MainAdvance $From $Target)) {exit 2}
+        $oldFiles = Get-ReleaseFiles $From
+        $newFiles = Get-ReleaseFiles $Target
+        if (!(Test-UpdateBase $oldFiles $newFiles)) {exit 2}
+        New-ReleaseStage $Target $stage $newFiles
+    } catch {
+        Clear-ReleaseStage $stage
+        exit 2
+    }
+} elseif ((Test-Installation) -ne 'ok' -or (Test-Candidate $From $Target) -ne 'available') {exit 2}
 [IO.File]::WriteAllText((Join-Path $session 'apply.ready'),$Target,$encoding)
-if (!$supervisor.WaitForExit(20000) -or !(Test-Path -LiteralPath (Join-Path $session 'apply.go'))) {exit 3}
+if (!$supervisor.WaitForExit(20000) -or !(Test-Path -LiteralPath (Join-Path $session 'apply.go'))) {
+    if ($portable) {Clear-ReleaseStage $stage}
+    exit 3
+}
 $lock = New-Object Threading.Mutex($false,('Local\SwarmDesktop-'+$env:SWARM_UPDATE_ID))
 try {
     try { $owns = $lock.WaitOne(5000) } catch [Threading.AbandonedMutexException] { $owns=$true }
     if (!$owns) {exit 4}
     try {
         [IO.File]::WriteAllText($failedVersion,$Target,$encoding)
-        if ((Test-Installation) -ne 'ok' -or (Test-Candidate $From $Target) -ne 'available') { throw 'Checkout changed.' }
-        $null = Invoke-RepoGit merge --ff-only --no-autostash --no-overwrite-ignore --quiet $Target
-        if ((Invoke-RepoGit rev-parse HEAD) -ne $Target) { throw 'Not updated.' }
+        if ($portable) {
+            if ((Get-InstalledRevision @()) -cne $From) {throw 'Revision changed.'}
+            Install-ReleaseStage $stage $oldFiles $newFiles $Target
+        } else {
+            if ((Test-Installation) -ne 'ok' -or (Test-Candidate $From $Target) -ne 'available') { throw 'Checkout changed.' }
+            $null = Invoke-RepoGit merge --ff-only --no-autostash --no-overwrite-ignore --quiet $Target
+            if ((Invoke-RepoGit rev-parse HEAD) -ne $Target) { throw 'Not updated.' }
+        }
         [IO.File]::Delete($failedVersion)
     } catch {
         [IO.File]::WriteAllText((Join-Path $session 'apply.failed'),'Update not applied. Check the local checkout.',$encoding)
     } finally { $lock.ReleaseMutex() }
-} finally { $lock.Dispose() }
+} finally {
+    $lock.Dispose()
+    if ($portable) {Clear-ReleaseStage $stage}
+}
 Start-Process -FilePath (Join-Path $root 'START.bat') -WorkingDirectory $root -WindowStyle Hidden

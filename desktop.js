@@ -292,7 +292,11 @@ if (location.hostname === "127.0.0.1") {
             }
           }
           label.append(input);
-          fieldsInSection.append(label);
+          if (key === "PlanterMode") {
+            // Keep the switch above the sections it expands, regardless of schema order.
+            label.classList.add("planter-mode");
+            container.prepend(label);
+          } else fieldsInSection.append(label);
         }
         if (section.startsWith("Slot ")) {
           const fold = document.createElement("details");
@@ -327,7 +331,31 @@ if (location.hostname === "127.0.0.1") {
       }
     }
 
+    let beforeKettle;
+    function changePattern() {
+      const e=editor.elements;
+      if (e.pattern.value==="Kettle") {
+        beforeKettle={spot:e.spot.value,size:e.size.value,engine:readFieldOptions()};
+        e.size.value="medium";
+        e.spot.value="upperLeft";
+        loadFieldOptions({field:e.field.value,engine:{
+          FieldPatternReps:"1", FieldPatternShift:"1", FieldDriftCheck:"0",
+          FieldPatternInvertFB:"0", FieldPatternInvertLR:"0", FieldSprinklerDist:"7",
+          FieldRotateDirection:"Right", FieldRotateTimes:"4", FieldReturnType:"Walk"
+        }});
+      } else if (editor.dataset.kettle==="1") {
+        const prior=beforeKettle || defaultFieldRow(e.field.value);
+        e.size.value=prior.size;
+        e.spot.value=prior.spot;
+        loadFieldOptions({...prior,field:e.field.value});
+      }
+      $("editor-title").textContent=fields[e.field.value]+" · "+e.pattern.selectedOptions[0].textContent;
+      lockFieldOptions();
+    }
+
     function loadFieldOptions(row) {
+      editor.dataset.kettle=editor.elements.pattern.value==="Kettle" ? "1" : "0";
+      if (row.pattern) beforeKettle=null;
       editor.dataset.sprinkler=values.SprinklerType || "None";
       editor.dataset.limits=JSON.stringify(mapLimits[nativeFields[row.field]] || null);
       const container = $("field-engine-options");
@@ -484,7 +512,7 @@ if (location.hostname === "127.0.0.1") {
         for (const [key,label] of Object.entries(moreSpots)) editor.elements.spot.add(new Option(label,key));
         Object.assign(spots,moreSpots);
         editor.elements.calibrated.disabled = true;
-        editor.elements.pattern.addEventListener("change",lockFieldOptions);
+        editor.elements.pattern.addEventListener("change",changePattern);
         hydrate();
         baseline = projected();
         synced = true;

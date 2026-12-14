@@ -111,7 +111,7 @@ CloseScripts(hb:=0) {
 }
 DetectHiddenWindows 1
 CloseScripts(1)
-if !WinExist("Heartbeat.ahk ahk_class AutoHotkey")
+if !MacroIpc.Find("Heartbeat.ahk ahk_class AutoHotkey")
 	run '"' exe_path32 '" /script "' A_WorkingDir '\submacros\Heartbeat.ahk"'
 DetectHiddenWindows 0
 
@@ -10961,8 +10961,7 @@ nm_FindAssetInFrame(bitmap, fileName, variation, xOffset := 0, yOffset := 0, tra
 
 PostSubmacroMessage(submacro, args*){
 	DetectHiddenWindows 1
-	if WinExist(submacro ".ahk ahk_class AutoHotkey")
-		try MacroPost(args*)
+	MacroIpc.PostTo(submacro ".ahk ahk_class AutoHotkey", args*)
 	DetectHiddenWindows 0
 }
 nm_GatherBagPending(value?) {
@@ -11003,6 +11002,82 @@ nm_PollenResetGuard() {
 	}
 	nm_GatherBagPending(false)
 	return true
+}
+
+; Adapted from Natro #124. One action per frame, then recheck before clicking.
+nm_ResetPrompt(frame, w, h) {
+	cx := w//2, cy := h//2
+	if Gdip_ImageSearch(frame, bitmaps["yes"], , , , , , 2) = 1
+		&& Gdip_ImageSearch(frame, bitmaps["no"], &pos, , , , , 2) = 1
+		return target("no", pos, 15, 8)
+	if Gdip_ImageSearch(frame, bitmaps["feed"]) = 1 {
+		if Gdip_ImageSearch(frame, bitmaps["CancelFeed"], &pos) = 1
+			return target("cancel", pos, 40, 10)
+		cancel := nm_FindAssetInFrame(frame, "cancel.png", 30)
+		if !cancel[1]
+			return ["cancel", cancel[2]+2, cancel[3]+2]
+	}
+	if Gdip_ImageSearch(frame, bitmaps["CloseGUI"], &pos, , , , , 5) = 1
+		return target("close", pos, 12, 15)
+	if Gdip_ImageSearch(frame, bitmaps["e_button"], , , , w, cy, 2) = 1
+		&& (Gdip_ImageSearch(frame, bitmaps["ShopArrowR"], , cx, 0) = 1
+			|| nm_FindAssetInFrame(frame, "shop_corner_G.png", 30)[2] >= cx
+			|| nm_FindAssetInFrame(frame, "shop_corner_R.png", 30)[2] >= cx)
+		return ["shop"]
+	if Gdip_ImageSearch(frame, bitmaps["dialog"], &pos, cx-50, 2*h//3, cx+50, h, 10, , 3) = 1
+		return ["dialog", cx, StrSplit(pos, ",")[2]-15]
+	closeButton := nm_FindAssetInFrame(frame, "close.png", 30)
+	if !closeButton[1]
+		return ["close", closeButton[2]+8, closeButton[3]+9]
+	return false
+
+	target(kind, pos, dx, dy) {
+		xy := StrSplit(pos, ",")
+		return [kind, xy[1]+dx, xy[2]+dy]
+	}
+}
+
+nm_ClearResetPrompts(hwnd) {
+	deadline := A_TickCount + 8000
+	last := "", repeats := 0
+	loop {
+		if !hwnd || !WinActive("ahk_id " hwnd) || !GetRobloxClientPos(hwnd)
+			|| windowWidth < 400 || windowHeight < 300
+			return false
+		x := windowX, y := windowY, w := windowWidth, h := windowHeight
+		img := Gdip_BitmapFromScreen(x "|" y "|" w "|" h)
+		if !img {
+			if A_TickCount >= deadline
+				return false
+			Sleep 150
+			continue
+		}
+		try {
+			frame := GdipSearchFrame(img)
+			try {
+				if !frame.data
+					return false
+				action := nm_ResetPrompt(frame, w, h)
+			} finally frame.Close()
+		} finally Gdip_DisposeImage(img)
+		if !action
+			return true
+		kind := action[1]
+		repeats := kind = last ? repeats+1 : 1
+		last := kind
+		if A_TickCount >= deadline || (kind != "dialog" && repeats > 2)
+			return false
+		if !WinActive("ahk_id " hwnd) || !GetRobloxClientPos(hwnd)
+			|| x != windowX || y != windowY || w != windowWidth || h != windowHeight
+			return false
+		if kind = "shop" {
+			SendInput "{" SC_E "}"
+			Sleep 600
+		} else {
+			Click(x+action[2], y+action[3])
+			Sleep (kind = "dialog" ? 150 : 350)
+		}
+	}
 }
 
 nm_Reset(checkAll:=1, wait:=2000, convert:=1, force:=0){
@@ -11068,74 +11143,11 @@ nm_Reset(checkAll:=1, wait:=2000, convert:=1, force:=0){
 			}
 		}
 		Gdip_DisposeImage(pBMScreen)
-		;check to make sure you are not in dialog before reset
-		Loop 500
-		{
-			GetRobloxClientPos(hwnd)
-			pBMScreen := Gdip_BitmapFromScreen(windowX+windowWidth//2-50 "|" windowY+2*windowHeight//3 "|100|" windowHeight//3)
-			if (Gdip_ImageSearch(pBMScreen, bitmaps["dialog"], &pos, , , , , 10, , 3) != 1) {
-				Gdip_DisposeImage(pBMScreen)
-				break
-			}
-			Gdip_DisposeImage(pBMScreen)
-			MouseMove windowX+windowWidth//2, windowY+2*windowHeight//3+SubStr(pos, InStr(pos, ",")+1)-15
-			Click
-			Sleep 150
-		}
-		MouseMove windowX+350, windowY+offsetY+100
-		;check to make sure you are not in a yes/no prompt
-		GetRobloxClientPos(hwnd)
-		pBMScreen := Gdip_BitmapFromScreen(windowX+windowWidth//2-250 "|" windowY+windowHeight//2-52 "|500|150")
-		if (Gdip_ImageSearch(pBMScreen, bitmaps["no"], &pos, , , , , 2, , 3) = 1) {
-			MouseMove windowX+windowWidth//2-250+SubStr(pos, 1, InStr(pos, ",")-1), windowY+windowHeight//2-52+SubStr(pos, InStr(pos, ",")+1)
-			Click
-			MouseMove windowX+350, windowY+offsetY+100
-		}
-		Gdip_DisposeImage(pBMScreen)
-		;check to make sure you are not in feed window on accident
-		imgPos := nm_imgSearch("cancel.png",30)
-		If (imgPos[1] = 0){
-			MouseMove windowX+(imgPos[2]), windowY+(imgPos[3])
-			Click
-			MouseMove windowX+350, windowY+offsetY+100
-		}
-		;check to make sure you are not in blender screen
-		BlenderSS := Gdip_BitmapFromScreen(windowX+windowWidth//2 - 275 "|" windowY+Floor(0.48*windowHeight) - 220 "|550|400")
-		if (Gdip_ImageSearch(BlenderSS, bitmaps["CloseGUI"], , , , , , 5) > 0) {
-			MouseMove windowX+windowWidth//2 - 250, windowY+Floor(0.48*windowHeight) - 200
-			Sleep 150
-			click
-		}
-		Gdip_DisposeImage(BlenderSS)
-		;check to make sure you are not in sticker screen
-		pBMScreen := Gdip_BitmapFromScreen(windowX+windowWidth//2 - 275 "|" windowY+4*windowHeight//10-178 "|56|56")
-		if (Gdip_ImageSearch(pBMScreen, bitmaps["CloseGUI"], , , , , , 5) > 0) {
-			MouseMove windowX+windowWidth//2 - 250, windowY+4*windowHeight//10 - 150
-			sleep 150
-			click
-		}
-		Gdip_DisposeImage(pBMScreen)
-		;check to make sure you are not in shop before reset
-		searchRet := nm_imgSearch("e_button.png",30,"high")
-		If (searchRet[1] = 0) {
-			loop 2 {
-				shopG := nm_imgSearch("shop_corner_G.png",30,"right")
-				shopR := nm_imgSearch("shop_corner_R.png",30,"right")
-				If (shopG[1] = 0 || shopR[1] = 0) {
-					sendinput "{" SC_E " down}"
-					Sleep 100
-					sendinput "{" SC_E " up}"
-					Sleep 1000
-				}
-			}
-		}
-		;check to make sure there is not a window open
-		searchRet := nm_imgSearch("close.png",30,"full")
-		If (searchRet[1] = 0) {
-			MouseMove windowX+searchRet[2],windowY+searchRet[3]
-			click
-			MouseMove windowX+350, windowY+offsetY+100
-			Sleep 1000
+		if !nm_ClearResetPrompts(hwnd) {
+			; A blocked or unreadable UI is not evidence of a frozen client.
+			nm_setStatus("Warning", "재설정 전 Roblox 화면과 남아 있는 창을 확인해 주세요.")
+			stop()
+			return false
 		}
 		;check to make sure there is no Memory Match
 		nm_SolveMemoryMatch()
@@ -13937,11 +13949,30 @@ nm_fieldBoostBooster(){
 		MacroIniWrite FieldNextBoostedBy, "settings\nm_config.ini", "Boost", "FieldNextBoostedBy"
 	}
 }
+; Natro #119. Only a confirmed clear prompt area allows a roll.
+nm_DiceReady(hwnd) {
+	if !hwnd || !WinActive("ahk_id " hwnd) || !GetRobloxClientPos(hwnd)
+		return false
+	y := GetYOffset(hwnd, &failed) + 36
+	if failed || windowWidth < 400 || windowHeight < y+120
+		return false
+	img := Gdip_BitmapFromScreen(windowX+windowWidth//2-200 "|" windowY+y "|400|120")
+	if !img
+		return false
+	try return Gdip_ImageSearch(img, bitmaps["e_button"], , , , , , 2, , 6) = 0
+	finally Gdip_DisposeImage(img)
+}
+
 nm_fieldBoostDice(){
 	global AFBrollingDice, AFBdiceUsed, AFBDiceLimit, AFBDiceLimitEnable, CurrentField, FieldBooster, boostTimer
 		, FieldLastBoosted, FieldLastBoostedBy, FieldNextBoostedBy, FieldBoostStacks, AutoFieldBoostRefresh
 		, AFBFieldEnable, AFBDiceEnable, AFBGlitterEnable, AFBDiceHotbar, MainGui, AFBGui
+	hwnd := GetRobloxHWND()
+	if !nm_DiceReady(hwnd)
+		return
 	if(not nm_fieldBoostCheck(CurrentField)) {
+		if !WinActive("ahk_id " hwnd)
+			return
 		send "{sc00" AFBDiceHotbar+1 "}"
 		AFBdiceUsed:=AFBdiceUsed+1
 		MacroIniWrite AFBdiceUsed, "settings\nm_config.ini", "Boost", "AFBdiceUsed"
@@ -18629,7 +18660,7 @@ nm_locateVB(){
 		return -1 
 	}
 
-	static VBData := [
+	VBData := [
 		{ field: "Pepper", enabled: StingerPepperCheck
 		, bees: 35
 		, reps: 1
@@ -18692,7 +18723,7 @@ nm_locateVB(){
 
 	for data in VBData
 	{
-		if !data.enabled || data.bees >= HiveBees
+		if !data.enabled || data.bees > HiveBees
 			continue
 		; This is built into the game
 		if (nowUnix() - VBStart) > 300
@@ -20020,8 +20051,8 @@ nm_walkFrom(field){
 		nm_setStatus("Traveling","Hive - recovering from portal exit")
 		return nm_RunFieldPath(exitLeg[2])
 	}
-	; The bundled ground route ends directly on pad 3. The glider route
-	; can miss the Blue Cannon and drop into Rose before reaching the hive.
+	; Keep Swarm's direct ground approach for slot 3. Other slots use
+	; the configured walk/glide route without the Blue Cannon (Natro #123).
 	if field = "Pine Tree" && HiveSlot = 3
 		return nm_RunFieldPath(path, "Walk")
 	return nm_RunFieldPath(path)
@@ -22259,6 +22290,8 @@ timers(*) => ba_showPlanterTimers()
 
 nm_WM_COPYDATA(wParam, StringText, *){
 	Critical
+	if !StringText || RegExMatch(StringText, "i)^[a-f0-9]{64}")
+		return 0
 	global LastGuid, PMondoGuid, MondoAction, MondoBuffCheck, currentWalk, FwdKey, BackKey, LeftKey, RightKey, SC_Space
 	if(wParam=1){ ;guiding star detected
 		nm_setStatus("Detected", "Guiding Star in " . StringText)

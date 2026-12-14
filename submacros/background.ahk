@@ -454,9 +454,7 @@ nm_EmergencyBalloon(){
 
 nm_sendHeartbeat(*){
 	Critical
-	if WinExist("Heartbeat.ahk ahk_class AutoHotkey") {
-		MacroPost 0x5556, 2
-	}
+	MacroIpc.PostTo("Heartbeat.ahk ahk_class AutoHotkey", 0x5556, 2)
 	return 0
 }
 
